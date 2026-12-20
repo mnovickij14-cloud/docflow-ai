@@ -1,1 +1,45 @@
-
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DocFlow AI — документи під контролем</title>
+<link rel="stylesheet" href="/static/styles.css?v=1.0.1">
+<script defer src="/static/app.js?v=1.0.1"></script></head>
+<body>
+<div class="layout">
+<aside class="sidebar">
+  <div class="brand"><span class="brandmark">D<span>✦</span></span><div>DocFlow<span class="accent"> AI</span><small>Document intelligence</small></div></div>
+  <div class="workspace"><span class="avatar">DF</span><div>Робочий простір<small>Business workspace</small></div></div>
+  <div class="nav-label">РОБОЧИЙ ПРОСТІР</div>
+  <nav>
+  <button class="nav active" data-page="dashboard"><span>▦</span> Огляд</button>
+  <button class="nav" data-page="documents"><span>▤</span> Документи <b id="nav-count">3</b></button>
+  <button class="nav" data-page="tender"><span>⇄</span> Аналіз КП (Тендер)</button>
+  <button class="nav" data-page="integrations"><span>↗</span> Інтеграції</button>
+  </nav>
+  <div class="side-bottom"><div class="secure"><span class="status-dot"></span><div>Захищений простір<small>DEMO не використовує API</small></div></div><button id="settings" class="nav"><span>⚙</span> Налаштування доступу</button><div class="version">DOCFLOW AI <span>v1.0</span></div></div>
+</aside>
+<main>
+<header class="topbar"><div class="crumb">Workspace <span>/</span> <strong id="breadcrumb">Огляд</strong></div><div class="top-actions"><span class="mode-label"><i></i> <span id="mode-label">DEMO</span></span><button class="button subtle" id="switch-mode">LIVE ↗</button><span class="user">МН</span></div></header>
+<div class="content">
+<div id="banner" class="banner"><div><span class="sparkle">✦</span><strong>Демонстраційний режим</strong> <span>Переглядайте приклади без API-ключа та витрат.</span></div><button id="try-demo">Спробувати приклад →</button></div>
+<section id="dashboard" class="page">
+<div class="page-head"><div><div class="eyebrow">ОБРОБКА ДОКУМЕНТІВ</div><h1>Огляд документів</h1><p>Розпізнавання, перевірка та передача даних в одному просторі.</p></div><button class="button primary new-doc">＋ Новий документ</button></div>
+<div class="metrics" id="metrics"></div>
+<div class="dashboard-grid">
+<section class="card upload-card"><div class="card-head"><div><h2>Обробити документ</h2><p>AI витягне реквізити, позиції та перевірить суми.</p></div><span class="tag purple">✦ Claude Vision</span></div><button class="dropzone new-doc"><span class="upload-icon">↑</span><strong>Завантажте документ</strong><span>PDF, PNG, JPEG, WEBP · до 5 МБ</span><span class="button primary">Вибрати файл або текст</span></button><div class="demo-quick"><span>Або перегляньте приклад</span><div id="quick-samples"></div></div></section>
+<section class="card audit-card"><div class="card-head"><div><h2>Центр перевірки</h2><p>Документи, що потребують уваги</p></div><span class="audit-icon">!</span></div><div id="audit-preview"></div><button id="view-audit" class="button subtle wide">Переглянути документи →</button></section>
+</div>
+<section class="card table-card"><div class="card-head"><div><h2>Останні документи</h2><p>Оброблені записи та результати аудиту</p></div><button class="button subtle" id="all-docs">Всі документи →</button></div><div id="recent-table"></div></section>
+</section>
+<section id="documents" class="page hidden"><div class="page-head"><div><div class="eyebrow">РЕЄСТР</div><h1>Документи</h1><p>Переглядайте дані та результати перевірки.</p></div><div class="actions"><button class="button subtle" id="export-all">↓ Excel</button><button class="button primary new-doc">＋ Новий документ</button></div></div><section class="card"><div class="filters"><input id="search" placeholder="Пошук за назвою або номером"><select id="filter"><option value="all">Усі документи</option><option value="risk">З зауваженнями</option><option value="ok">Без зауважень</option></select></div><div id="full-table"></div></section></section>
+<section id="tender" class="page hidden"><div class="page-head"><div><div class="eyebrow">ЗАКУПІВЛІ</div><h1>Аналіз КП (Тендер)</h1><p>Порівняйте 2–3 документи за ціною, умовами та зауваженнями.</p></div><button class="button primary" id="compare">✦ Порівняти документи</button></div><section class="card padded"><h2>Оберіть пропозиції</h2><div id="tender-list" class="tender-list"></div></section><div id="comparison"></div></section>
+<section id="integrations" class="page hidden"><div class="page-head"><div><div class="eyebrow">АВТОМАТИЗАЦІЯ</div><h1>Інтеграції</h1><p>Перевірте JSON для CRM, ERP та 1C перед реальною інтеграцією.</p></div></div><section class="card padded"><span class="tag purple">SIMULATION</span><h2>CRM / 1C Webhook</h2><p>Дані не відправляються на зовнішній сервер. Симуляція показує пейлоад і статус прийому.</p><div class="actions"><select id="webhook-select"></select><button class="button primary" id="webhook-run">Відправити в CRM / 1C</button></div><pre id="webhook-result">Виберіть документ для симуляції.</pre></section></section>
+</div><footer>DocFlow AI · Інтелектуальна обробка документів <span>SQLite · FastAPI · Claude</span></footer>
+</main></div>
+<dialog id="process-dialog"><form method="dialog" class="dialog-head"><div><h2>Новий документ</h2><p id="process-note"></p></div><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body">
+<div id="demo-input"><label>Демонстраційний документ<select id="sample-select"></select></label><pre id="sample-preview"></pre></div>
+<div id="live-input" class="hidden"><label>Файл PDF / зображення <input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"></label><p class="or">або</p><label>Текст заявки<textarea id="raw-text" rows="7" placeholder="Вставте текст документа або повідомлення…"></textarea></label><p class="note">Підтверджуючи обробку, ви передаєте вибраний документ Anthropic API. Не завантажуйте дані без дозволу.</p></div>
+<div id="process-error" role="alert" class="error hidden"></div><button class="button primary wide" id="process-run">✦ Обробити документ</button></div></dialog>
+<dialog id="detail-dialog" class="detail-dialog"><form method="dialog" class="dialog-head"><div><span class="eyebrow">РЕЗУЛЬТАТ ОБРОБКИ</span><h2 id="detail-title"></h2></div><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body" id="detail-body"></div><div class="dialog-footer"><button class="button subtle" id="detail-export">↓ Excel (.xlsx)</button><button class="button primary" id="detail-webhook">Відправити в CRM / 1C</button></div></dialog>
+<dialog id="access-dialog"><form method="dialog" class="dialog-head"><h2>Доступ до LIVE</h2><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body"><p>На сервері мають бути задані ANTHROPIC_API_KEY та APP_TOKEN. Токен зберігається тільки в пам'яті вкладки.</p><label>APP_TOKEN<input id="token" type="password" autocomplete="off"></label><p class="note">LIVE використовує платний API. DEMO завжди безкоштовний.</p><div id="access-error" class="error hidden"></div><button class="button primary wide" id="access-run">Увімкнути LIVE</button></div></dialog>
+<div class="toast hidden" id="toast" role="status"></div>
+</body></html>
