@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 import hmac
 import logging
 import os
@@ -25,6 +26,7 @@ live_slots = ingestion.slots
 @asynccontextmanager
 async def lifespan(app):
     storage.init()
+    await asyncio.to_thread(telegram_bot.configure_render_webhook)
     yield
 
 app = FastAPI(title="DocFlow AI", version="2.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)

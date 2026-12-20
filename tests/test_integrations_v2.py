@@ -222,3 +222,28 @@ def test_telegram_webhook_auth_and_dedup(api,monkeypatch):
     other=update(text='Тест');other['message']['chat']['id']=456
     assert api.post(path,json=other,headers=headers).status_code==200
     assert seen==[1]
+
+
+@pytest.mark.parametrize('existing,expected',[
+    ('',True),('https://docflow-example.onrender.com/api/telegram/webhook',True),
+    ('https://other.example.com/incoming',False),
+])
+def test_render_webhook_registration(monkeypatch,existing,expected):
+    from backend import telegram_bot
+    for k,v in {'TELEGRAM_AUTO_WEBHOOK':'1','TELEGRAM_BOT_TOKEN':'fake',
+                'TELEGRAM_WEBHOOK_SECRET':'s'*32,'TELEGRAM_ALLOWED_CHAT_IDS':'123',
+                'ANTHROPIC_API_KEY':'fake','APP_TOKEN':'fake',
+                'RENDER_EXTERNAL_URL':'https://docflow-example.onrender.com'}.items():
+        monkeypatch.setenv(k,v)
+    calls=[]
+    def call(self,method,**params):
+        calls.append((method,params))
+        return {'url':existing} if method=='getWebhookInfo' else True
+    monkeypatch.setattr(Bot,'call',call)
+    assert telegram_bot.configure_render_webhook() is expected
+    assert [m for m,p in calls]==(['getWebhookInfo','setWebhook'] if expected else ['getWebhookInfo'])
+    if expected:
+        assert calls[1][1]=={'url':'https://docflow-example.onrender.com/api/telegram/webhook',
+                            'secret_token':'s'*32,'allowed_updates':['message']}
+    monkeypatch.setenv('TELEGRAM_AUTO_WEBHOOK','0')
+    assert not telegram_bot.configure_render_webhook()

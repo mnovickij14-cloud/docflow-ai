@@ -2,8 +2,10 @@
 import base64
 import logging
 import os
+import re
 import time
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 import httpx
 from dotenv import load_dotenv
 
@@ -12,6 +14,39 @@ from .models import ProcessRequest
 
 log=logging.getLogger("docflow.telegram")
 MAX_FILE=analyzer.MAX_FILE
+
+
+def configure_render_webhook():
+    """Opt-in setup on Render. Never replace another service's webhook."""
+    if os.getenv("TELEGRAM_AUTO_WEBHOOK") != "1":
+        return False
+    token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+    allowed={x.strip() for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()}
+    base=os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    parsed=urlsplit(base)
+    if (not token or not re.fullmatch(r"[A-Za-z0-9_-]{32,256}",secret)
+            or not allowed or not all(x.isdecimal() for x in allowed)
+            or not os.getenv("ANTHROPIC_API_KEY") or not os.getenv("APP_TOKEN")
+            or parsed.scheme!="https" or not parsed.hostname
+            or not parsed.hostname.endswith(".onrender.com") or parsed.netloc!=parsed.hostname
+            or parsed.path or parsed.query or parsed.fragment):
+        log.warning("Telegram automatic webhook: missing or invalid configuration")
+        return False
+    target=base+"/api/telegram/webhook"
+    try:
+        with httpx.Client(timeout=8,trust_env=False) as client:
+            bot=Bot(token,allowed,client=client)
+            info=bot.call("getWebhookInfo")
+            if info.get("url") and info["url"]!=target:
+                log.warning("Telegram automatic webhook: another service already configured")
+                return False
+            bot.call("setWebhook",url=target,secret_token=secret,allowed_updates=["message"])
+            log.info("Telegram webhook registered")
+            return True
+    except Exception as exc:
+        log.warning("Telegram automatic webhook failed: %s",type(exc).__name__)
+        return False
 
 
 def transcribe_voice(raw):
