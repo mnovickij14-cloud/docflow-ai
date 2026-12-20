@@ -29,7 +29,7 @@ async function json(path,options){return (await api(path,options)).json();}
 const post=(path,body)=>json(path,{method:"POST",body:JSON.stringify(body)});
 function showPage(name){
  page=name;document.querySelectorAll(".page").forEach(el=>el.classList.toggle("hidden",el.id!==name));document.querySelectorAll("[data-page]").forEach(el=>{const selected=el.dataset.page===name;el.classList.toggle("active",selected);if(selected)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
- $("breadcrumb").textContent={dashboard:"Огляд",documents:"Документи",tender:"Аналіз КП",integrations:"Інтеграції",inbox:"Вхідні",pipeline:"Воронка",vendors:"Контрагенти",tasks:"Задачі",activity:"Журнал дій",prices:"Еталонний прайс"}[name];
+ $("breadcrumb").textContent={dashboard:"Огляд",documents:"Документи",tender:"Аналіз КП",integrations:"Інтеграції",inbox:"Вхідні",pipeline:"Воронка",vendors:"Контрагенти",tasks:"Задачі",activity:"Журнал дій",prices:"Еталонний прайс",contracts:"Аудит договору"}[name];
  window.scrollTo(0,0);
  if(name==="prices")loadPrices().catch(e=>notify(e.message));
  if(name==="integrations")loadIntegrations().catch(e=>notify(e.message));
@@ -68,10 +68,10 @@ async function load(){
 }
 function openProcess(id){$("process-note").textContent=mode==="demo"?"Оберіть готовий приклад: обробка без API.":"Завантажте PDF/зображення або вставте текст.";$("demo-input").classList.toggle("hidden",mode!=="demo");$("live-input").classList.toggle("hidden",mode!=="live");$("process-error").classList.add("hidden");if(id)$("sample-select").value=id;updateSample();$("process-dialog").showModal();}
 function updateSample(){$("sample-preview").textContent=demos.find(d=>d.id===$("sample-select").value)?.text||"";}
-function detail(id){const d=docs.find(x=>x.id===id);if(!d)return;current=id;$("detail-title").textContent=d.vendor_name||"Документ";const fields=[["Тип",d.doc_type],["Номер",d.doc_number],["Дата",d.doc_date],["Джерело",d.source_name],["Валюта",d.currency],["Режим",d.mode.toUpperCase()]];$("detail-body").innerHTML=`<div class="detail-grid">${fields.map(([k,v])=>`<div class="detail-field"><small>${k}</small><strong>${esc(v)}</strong></div>`).join("")}</div><h2>Позиції документа</h2><div class="table-wrap"><table><thead><tr><th>Найменування</th><th>Кількість</th><th>Од.</th><th>Ціна</th><th>Сума</th></tr></thead><tbody>${d.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt(i.quantity)}</td><td>${esc(i.unit)}</td><td>${fmt(i.price)}</td><td>${fmt(i.total)}</td></tr>`).join("")}</tbody></table></div><div class="detail-total"><span>Сума за документом</span><strong>${fmt(d.total_amount)} ${currency(d)}</strong></div><h2>Умови</h2><p>${esc(d.terms||"Не зазначено")}</p><h2>Аудит</h2>${risk(d).length?risk(d).map(w=>`<div class="audit-alert">${esc(w)}</div>`).join(""):'<span class="badge ok">✓ Зауважень не виявлено</span>'}<p class="note">Розпізнані дані потребують перевірки перед оплатою або обліком.</p>`;renderPriceAudit(d);renderDetailWorkspace(id);if(!$("detail-dialog").open)$("detail-dialog").showModal();}
+function detail(id){const d=docs.find(x=>x.id===id);if(!d)return;current=id;$("detail-title").textContent=d.vendor_name||"Документ";const fields=[["Тип",d.doc_type],["Номер",d.doc_number],["Дата",d.doc_date],["Джерело",d.source_name],["Валюта",d.currency],["Режим",d.mode.toUpperCase()]];$("detail-body").innerHTML=`<div class="detail-grid">${fields.map(([k,v])=>`<div class="detail-field"><small>${k}</small><strong>${esc(v)}</strong></div>`).join("")}</div><h2>Позиції документа</h2><div class="table-wrap"><table><thead><tr><th>Найменування</th><th>Кількість</th><th>Од.</th><th>Ціна</th><th>Сума</th></tr></thead><tbody>${d.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt(i.quantity)}</td><td>${esc(i.unit)}</td><td>${fmt(i.price)}</td><td>${fmt(i.total)}</td></tr>`).join("")}</tbody></table></div><div class="detail-total"><span>Сума за документом</span><strong>${fmt(d.total_amount)} ${currency(d)}</strong></div><h2>Умови</h2><p>${esc(d.terms||"Не зазначено")}</p><h2>Аудит</h2>${risk(d).length?risk(d).map(w=>`<div class="audit-alert">${esc(w)}</div>`).join(""):'<span class="badge ok">✓ Зауважень не виявлено</span>'}<p class="note">Розпізнані дані потребують перевірки перед оплатою або обліком.</p>`;renderPriceAudit(d);renderDecision(d);renderDetailWorkspace(id);if(!$("detail-dialog").open)$("detail-dialog").showModal();}
 async function busy(button,action){const label=button.textContent;button.disabled=true;button.textContent="Обробка…";try{await action()}catch(e){notify(e.message)}finally{button.disabled=false;button.textContent=label;}}
 async function exportExcel(id){try{const r=await api("/api/export/excel?mode="+mode+(id?"&id="+encodeURIComponent(id):""));const url=URL.createObjectURL(await r.blob());const a=document.createElement("a");a.href=url;a.download="docflow.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);notify("Excel сформовано.");}catch(e){notify(e.message)}}
-async function webhook(id){if(!id)return notify("Оберіть документ.");const destination=$("webhook-destination").value;const target=$("webhook-destination").selectedOptions[0].textContent;if(mode==="live"&&!window.confirm("Надіслати структурований документ у "+target+"?"))return;const r=await post("/api/webhook/"+encodeURIComponent(id)+"?mode="+mode+"&destination="+encodeURIComponent(destination),{});$("webhook-result").textContent=target+" · "+(r.simulated?"SIMULATION":r.sent?"LIVE · ПРИЙНЯТО":"LIVE · НЕ ПІДТВЕРДЖЕНО")+" · HTTP "+r.status_code+"\n"+r.message+"\n\n"+JSON.stringify(r.payload,null,2);}
+async function webhook(id){if(!id)return notify("Оберіть документ.");if(stageOf(id)==="rejected")return notify("Відхилений документ не можна передати.");const destination=$("webhook-destination").value;const target=$("webhook-destination").selectedOptions[0].textContent;if(mode==="live"&&!window.confirm("Надіслати структурований документ у "+target+"?"))return;const r=await post("/api/webhook/"+encodeURIComponent(id)+"?mode="+mode+"&destination="+encodeURIComponent(destination),{});$("webhook-result").textContent=target+" · "+(r.simulated?"SIMULATION":r.sent?"LIVE · ПРИЙНЯТО":"LIVE · НЕ ПІДТВЕРДЖЕНО")+" · HTTP "+r.status_code+"\n"+r.message+"\n\n"+JSON.stringify(r.payload,null,2);}
 document.addEventListener("click",e=>{const nav=e.target.closest("[data-page]"),d=e.target.closest("[data-detail]"),s=e.target.closest("[data-sample]");if(nav)showPage(nav.dataset.page);if(d)detail(d.dataset.detail);if(s)openProcess(s.dataset.sample);if(e.target.closest(".new-doc"))openProcess();});
 $("sample-select").onchange=updateSample;$("try-demo").onclick=()=>openProcess("df-003");$("all-docs").onclick=()=>showPage("documents");$("view-audit").onclick=()=>{$("filter").value="risk";$("full-table").innerHTML=table(filtered());showPage("documents");};
 $("search").oninput=$("filter").onchange=$("type-filter").onchange=$("stage-filter").onchange=$("sort-filter").onchange=()=>$("full-table").innerHTML=table(filtered());
@@ -79,10 +79,10 @@ $("process-run").onclick=()=>busy($("process-run"),async()=>{let body={mode};if(
 $("export-all").onclick=()=>exportExcel();$("detail-export").onclick=()=>exportExcel(current);$("detail-webhook").onclick=()=>{$("detail-dialog").close();showPage("integrations");$("webhook-select").value=current;};$("webhook-run").onclick=()=>busy($("webhook-run"),()=>webhook($("webhook-select").value));
 $("compare").onclick=()=>busy($("compare"),async()=>{const ids=[...$("tender-list").querySelectorAll("input:checked")].map(e=>e.value);if(ids.length<2||ids.length>3)throw Error("Оберіть 2–3 документи.");const r=await post("/api/compare",{mode,ids});$("comparison").innerHTML=`<section class="card padded"><h2>Результат порівняння</h2><p>${r.comparable?"Однакові кошики та валюта":"Кошики або валюти відрізняються"}</p><div class="table-wrap"><table><thead><tr><th>Постачальник</th><th>Сума</th><th>Умови</th><th>Ризики</th></tr></thead><tbody>${r.rows.map(x=>`<tr><td><strong>${esc(x.vendor)}</strong><br>${esc(x.number)}</td><td>${fmt(x.total)} ${esc(x.currency)}</td><td>${esc(x.terms)}</td><td>${x.warnings.map(esc).join("<br>")||"Немає"}</td></tr>`).join("")}</tbody></table></div>${itemPrices(r.rows)}<div class="recommendation"><strong>Рекомендація</strong><br>${esc(r.recommendation)}${r.ai_analysis?"<br><br>"+esc(r.ai_analysis):""}${r.ai_warning?"<br>"+esc(r.ai_warning):""}</div></section>`;});
 function itemPrices(rows){return '<details class="price-details"><summary>Ціни за позиціями</summary>'+rows.map(row=>'<h3>'+esc(row.vendor)+'</h3><div class="table-wrap"><table><thead><tr><th>Позиція</th><th>Кількість</th><th>Ціна / од.</th><th>Сума</th></tr></thead><tbody>'+row.items.map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+fmt(i.quantity)+' '+esc(i.unit)+'</td><td>'+fmt(i.price)+' '+esc(row.currency)+'</td><td>'+fmt(i.total)+'</td></tr>').join("")+'</tbody></table></div>').join("")+'</details>';}
-function updateMode(){document.querySelector(".dropzone strong").textContent=mode==="demo"?"Перегляньте демо-документ":"Завантажте документ";document.querySelector(".dropzone .button").textContent=mode==="demo"?"Вибрати приклад":"Вибрати файл або текст";$("mode-label").textContent=mode.toUpperCase();$("switch-mode").textContent=mode==="demo"?"LIVE ↗":"← DEMO";$("banner").classList.toggle("hidden",mode==="live");$("comparison").replaceChildren();$("webhook-result").textContent="Виберіть документ і отримувача.";$("quick-samples").closest(".demo-quick").classList.toggle("hidden",mode==="live");}
+function updateMode(){resetContract();document.querySelector(".dropzone strong").textContent=mode==="demo"?"Перегляньте демо-документ":"Завантажте документ";document.querySelector(".dropzone .button").textContent=mode==="demo"?"Вибрати приклад":"Вибрати файл або текст";$("mode-label").textContent=mode.toUpperCase();$("switch-mode").textContent=mode==="demo"?"LIVE ↗":"← DEMO";$("banner").classList.toggle("hidden",mode==="live");$("comparison").replaceChildren();$("webhook-result").textContent="Виберіть документ і отримувача.";$("quick-samples").closest(".demo-quick").classList.toggle("hidden",mode==="live");}
 $("settings").onclick=()=>$("access-dialog").showModal();$("switch-mode").onclick=async()=>{if(mode==="demo")$("access-dialog").showModal();else{mode="demo";token="";updateMode();await load();if(page==="prices")await loadPrices();if(page==="integrations")await loadIntegrations();}};
 $("access-run").onclick=()=>busy($("access-run"),async()=>{try{const candidate=$("token").value;const data=await json("/api/documents?mode=live",{headers:{"X-App-Token":candidate}});const liveWorkspace=await json("/api/workspace?mode=live",{headers:{"X-App-Token":candidate}});const liveAnalytics=await json("/api/analytics?mode=live",{headers:{"X-App-Token":candidate}});token=candidate;mode="live";docs=data;ws=liveWorkspace;analyticsData=liveAnalytics;$("token").value="";$("access-dialog").close();updateMode();render();if(page==="prices")loadPrices().catch(e=>notify(e.message));if(page==="integrations")loadIntegrations().catch(e=>notify(e.message));notify("LIVE увімкнено.");}catch(e){$("access-error").textContent=e.message;$("access-error").classList.remove("hidden");}});
-const STAGES={new:"Вхідні",review:"На перевірці",approved:"Перевірено",archived:"Архів"};
+const STAGES={new:"Вхідні",review:"На перевірці",approved:"Перевірено",payment_approved:"Погоджено на оплату",rejected:"Відхилено",archived:"Архів"};
 let ws={stages:{},tasks:[],activity:[]}, demoWorkspace=null;
 let workspaceBusy=false;
 const stageOf=id=>ws.stages[id]||"new";
@@ -91,7 +91,8 @@ const docById=id=>docs.find(d=>d.id===id);
 const docName=id=>{const d=docById(id);return d?[d.vendor_name,d.doc_number].filter(Boolean).join(" · "):"Документ";};
 const docSearch=d=>[d.vendor_name,d.doc_number,d.doc_type,d.terms,...d.items.map(i=>i.name)].filter(Boolean).join(" ").toLowerCase();
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-const stageSelect=id=>`<select class="stage-select" data-stage-doc="${esc(id)}" aria-label="Етап документа">${Object.entries(STAGES).map(([k,v])=>`<option value="${k}" ${stageOf(id)===k?"selected":""}>${v}</option>`).join("")}</select>`;
+const finalStage=id=>["payment_approved","rejected"].includes(stageOf(id));
+const stageSelect=id=>finalStage(id)?stageBadge(id):`<select class="stage-select" data-stage-doc="${esc(id)}" aria-label="Етап документа">${Object.entries(STAGES).filter(([k])=>!["payment_approved","rejected"].includes(k)).map(([k,v])=>`<option value="${k}" ${stageOf(id)===k?"selected":""}>${v}</option>`).join("")}</select>`;
 function uid(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);}
 async function act(action){
  if(workspaceBusy)return;
@@ -101,7 +102,7 @@ async function act(action){
   if(mode==="demo"){
    const id=action.doc_id;
    let logText="",kind=action.action;
-   if(kind==="stage"){if(stageOf(id)===action.stage)return;logText=STAGES[stageOf(id)]+" → "+STAGES[action.stage];ws.stages[id]=action.stage;}
+   if(kind==="stage"){if(finalStage(id)||stageOf(id)===action.stage)return;logText=STAGES[stageOf(id)]+" → "+STAGES[action.stage];ws.stages[id]=action.stage;}
    if(kind==="note")logText=action.text;
    if(kind==="task_create"){ws.tasks.push({id:uid(),doc_id:id,title:action.text,due_date:action.due_date,done:false});logText="Створено задачу: "+action.text;kind="task";}
    if(kind==="task_toggle"){const task=ws.tasks.find(t=>t.id===action.task_id&&t.doc_id===id);if(!task)return;task.done=action.done;logText=(task.done?"Виконано: ":"Відновлено: ")+task.title;kind="task";}
@@ -216,5 +217,55 @@ async function loadIntegrations(){
  $("webhook-run").disabled=mode==="live"&&!Object.values(s.destinations||{}).some(Boolean);
 }
 // Telegram inserts into the same SQLite; refresh only the idle dashboard.
-setInterval(()=>{if(mode==="live"&&page==="dashboard"&&!document.hidden&&!document.querySelector("dialog[open]")&&!workspaceBusy)load().catch(()=>{});},15000);
+setInterval(()=>{if(mode==="live"&&!document.hidden&&!document.querySelector("dialog[open]")&&!workspaceBusy&&!decisionBusy)load().catch(()=>{});},15000);
 (async()=>{try{demos=await json("/api/demo");$("sample-select").innerHTML=demos.map(d=>`<option value="${esc(d.id)}">${esc(d.title)} · ${esc(d.type)}</option>`).join("");$("quick-samples").innerHTML=demos.map((d,i)=>`<button class="sample-chip" data-sample="${esc(d.id)}">${i===2?"! Рахунок з помилкою":"КП "+(i+1)}</button>`).join("");updateMode();await load();}catch(e){notify(e.message)}})();
+
+function resetContract(){
+ $("contract-demo-input").classList.toggle("hidden",mode!=="demo");
+ $("contract-live-input").classList.toggle("hidden",mode!=="live");
+ $("contract-result").replaceChildren();$("contract-file").value="";$("contract-text").value="";
+ $("contract-sample").classList.add("hidden");
+}
+$("contract-load-demo").onclick=()=>busy($("contract-load-demo"),async()=>{
+ const r=await json("/api/contract-demo");if(mode!=="demo")return;
+ $("contract-sample").textContent=r.text;$("contract-sample").classList.remove("hidden");
+});
+$("contract-run").onclick=()=>busy($("contract-run"),async()=>{
+ const activeMode=mode,body={mode};
+ if(mode==="live"){
+  const file=$("contract-file").files[0],text=$("contract-text").value.trim();
+  if(Boolean(file)===Boolean(text))throw Error("Надайте один PDF або текст.");
+  if(file){if(file.size>5*1024*1024)throw Error("Максимум 5 МБ.");body.filename=file.name;body.file_base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(",")[1]);reader.onerror=reject;reader.readAsDataURL(file);});}
+  else body.text=text;
+ }
+ $("contract-result").replaceChildren();
+ const report=await post("/api/audit-contract",body);if(mode!==activeMode)return;
+ const counts=["High","Medium","Low"].map(x=>`<span class="badge ${x==="High"?"risk":x==="Medium"?"stage-badge review":"ok"}">${x}: ${report.risks.filter(r=>r.severity===x).length}</span>`).join(" ");
+ $("contract-result").innerHTML=`<section class="card padded"><h2>Результат аудиту</h2><div class="actions">${counts}</div><p>${esc(report.summary)}</p><p class="note">${esc(report.disclaimer)}</p></section>`+report.risks.map(r=>`<article class="card padded contract-risk"><div class="actions"><span class="badge ${r.severity==="High"?"risk":r.severity==="Medium"?"stage-badge review":"ok"}">${esc(r.severity)}</span><h2>${esc(r.title)}</h2></div><h3>${r.missing_clause?"Умова не знайдена":"Цитата з договору"}</h3>${r.quote?`<blockquote>${esc(r.quote)}</blockquote>`:"<p>Цитати немає — можлива відсутність умови.</p>"}<h3>Потенційний ризик</h3><p>${esc(r.explanation)}</p><h3>Проєкт альтернативного формулювання</h3><p>${esc(r.replacement)}</p></article>`).join("");
+});
+let decisionBusy=false;
+function renderDecision(d){
+ const final=finalStage(d.id),eligible=["Рахунок","Накладна"].includes(d.doc_type);
+ if(!eligible&&!final)return;
+ $("detail-body").insertAdjacentHTML("beforeend",`<section class="detail-workspace"><h2>Погодження на оплату</h2><p class="note">Внутрішнє рішення, без платежу. Рахунок із зауваженнями не можна погодити.</p>${final?stageBadge(d.id):`<div class="actions"><button id="decision-approve" class="button primary" ${risk(d).length?"disabled":""}>✅ Погодити на оплату</button><button id="decision-reject" class="button subtle">❌ Відхилити (Претензія)</button></div>`}${stageOf(d.id)==="rejected"?'<div class="actions"><button id="complaint-copy" class="button subtle">Копіювати чернетку претензії</button></div><pre id="complaint-preview">Завантаження…</pre>':""}</section>`);
+ if(!final){$("decision-approve").onclick=()=>decide(d,"approve");$("decision-reject").onclick=()=>decide(d,"reject");}
+ if(stageOf(d.id)==="rejected"){
+  const activeMode=mode,preview=$("complaint-preview"),copy=$("complaint-copy");copy.disabled=true;
+  json("/api/complaint/"+encodeURIComponent(d.id)+"?mode="+mode).then(r=>{if(mode!==activeMode||!preview.isConnected)return;preview.textContent=r.text;copy.disabled=false;copy.onclick=async()=>{try{await navigator.clipboard.writeText(r.text);notify("Чернетку скопійовано. Не надіслано.");}catch{notify("Не вдалося скопіювати автоматично. Виділіть текст вручну.");}};}).catch(e=>{preview.textContent=e.message;});
+ }
+}
+async function decide(d,decision){
+ if(decisionBusy||finalStage(d.id))return;
+ if(!window.confirm(decision==="approve"?"Зафіксувати внутрішнє погодження на оплату? Платіж не здійснюється.":"Відхилити документ і створити чернетку претензії? Рішення остаточне для цього запису."))return;
+ decisionBusy=true;
+ const activeMode=mode;
+ try{
+  const result=await post("/api/decision",{mode,doc_id:d.id,decision});
+  if(mode!==activeMode)return;
+  if(mode==="demo"){
+   ws.stages[d.id]=result.stage;ws.activity.unshift({id:uid(),doc_id:d.id,kind:"decision",text:STAGES[result.stage]+" · DEMO",created_at:new Date().toISOString()});render();
+  }else await load();
+  if($("detail-dialog").open&&current===d.id)detail(d.id);
+  notify("Рішення зафіксовано. "+(decision==="reject"?"Чернетка не надіслана.":"Платіж не здійснено."));
+ }catch(e){notify(e.message);}finally{decisionBusy=false;}
+}

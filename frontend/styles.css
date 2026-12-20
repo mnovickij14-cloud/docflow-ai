@@ -280,3 +280,13 @@ footer{color:var(--muted);padding:0 28px 22px}
 .integration-form label{display:grid;gap:6px;color:var(--muted);min-width:0;font-weight:600}
 .integration-form select{width:100%;min-width:0}
 @media(max-width:900px){.integration-grid{grid-template-columns:1fr}.integration-form{grid-template-columns:1fr}}
+
+/* Contract screening and final review states */
+.contract-result{display:grid;gap:14px;margin-top:18px}
+.contract-risk h3{margin:16px 0 6px;font-size:13px;color:var(--muted)}
+.contract-risk blockquote{margin:8px 0;padding:12px;border-left:3px solid var(--teal);background:var(--panel-soft);white-space:pre-wrap;overflow-wrap:anywhere}
+.contract-risk p,#contract-sample,#complaint-preview{white-space:pre-wrap;overflow-wrap:anywhere}
+.stage-badge.payment_approved{color:var(--green);background:var(--success-bg)}
+.stage-badge.rejected{color:var(--red);border-color:var(--warning-line)}
+.pipeline-board{grid-template-columns:repeat(6,minmax(205px,1fr))}
+@media(max-width:560px){.pipeline-board{grid-template-columns:repeat(6,215px)}}

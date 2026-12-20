@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from . import storage, analyzer, workspace, prices, webhook as webhook_module, ingestion
-from . import telegram_bot
+from . import telegram_bot, contracts, approvals
 from .demo import SAMPLES, sample_text
 from .models import ProcessRequest, Selection
 from .compare import compare
@@ -26,10 +26,10 @@ live_slots = ingestion.slots
 @asynccontextmanager
 async def lifespan(app):
     storage.init()
-    await asyncio.to_thread(telegram_bot.configure_render_webhook)
+    await asyncio.to_thread(telegram_bot.configure_render_webhook, True)
     yield
 
-app = FastAPI(title="DocFlow AI", version="2.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="DocFlow AI", version="2.2.0", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=ROOT / "frontend"), name="static")
 
 class BodyLimit:
@@ -173,6 +173,8 @@ def webhook(id: str, mode: Mode = "demo", x_app_token: str | None = Header(None)
     doc = storage.get(id, mode)
     if not doc:
         raise HTTPException(404, "Документ не знайдено.")
+    if mode=="live" and workspace.snapshot(mode)["stages"].get(id)=="rejected":
+        raise HTTPException(409,"Відхилений документ не можна передати.")
     result=webhook_module.deliver(doc,mode,destination=destination)
     if mode=="live":
         with storage.connection() as db:
@@ -279,9 +281,7 @@ def telegram_update(update: dict, x_telegram_bot_api_secret_token: str | None = 
     update_id=update.get("update_id")
     if type(update_id) is not int or update_id<0:
         raise HTTPException(422,"Некоректний update_id.")
-    message=update.get("message") or {}
-    chat=message.get("chat") or {}
-    if chat.get("type")!="private" or str(chat.get("id")) not in allowed:
+    if not telegram_bot.authorized_update(update,allowed):
         return {"ok":True}
     with storage.connection() as db:
         db.execute("DELETE FROM telegram_updates WHERE created_at < datetime('now','-7 days')")
@@ -305,3 +305,50 @@ def preview_price_audit(data: prices.PricePreview):
     if data.demo_id not in SAMPLES:
         raise HTTPException(404,"Демо-документ не знайдено.")
     return prices.price_audit(sample(data.demo_id),[r.model_dump(mode="json") for r in data.rows])
+
+
+@app.get("/api/contract-demo")
+def contract_demo():
+    return {"text":contracts.DEMO_TEXT}
+
+@app.post("/api/audit-contract")
+def audit_contract(data: contracts.ContractRequest, x_app_token: str | None = Header(None)):
+    authorize(data.mode,x_app_token)
+    if data.mode=="demo":
+        if data.filename or data.file_base64 or data.text not in (None,contracts.DEMO_TEXT):
+            raise HTTPException(400,"У DEMO доступний лише готовий приклад.")
+        return contracts.response(contracts.DEMO_REPORT,demo=True)
+    if not live_slots.acquire(blocking=False):
+        raise HTTPException(429,"AI зайнятий.")
+    try:
+        try:
+            source=contracts.source_text(data)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from exc
+        try:
+            return contracts.response(contracts.audit_live(source))
+        except Exception as exc:
+            log.warning("Contract audit failed: %s",type(exc).__name__)
+            raise HTTPException(502,"Не вдалося отримати звіт із підтвердженими цитатами.") from exc
+    finally:
+        live_slots.release()
+
+@app.post("/api/decision")
+def decide(data: approvals.Decision, x_app_token: str | None = Header(None)):
+    authorize(data.mode,x_app_token)
+    try:
+        return approvals.apply(data)
+    except LookupError as exc:
+        raise HTTPException(404,str(exc)) from exc
+    except workspace.WorkspaceError as exc:
+        raise HTTPException(409,str(exc)) from exc
+
+@app.get("/api/complaint/{id}")
+def complaint_draft(id: str, mode: Mode = "demo", x_app_token: str | None = Header(None)):
+    authorize(mode,x_app_token)
+    doc=storage.get(id,mode)
+    if not doc:
+        raise HTTPException(404,"Документ не знайдено.")
+    if mode=="live" and workspace.snapshot(mode)["stages"].get(id)!="rejected":
+        raise HTTPException(409,"Спочатку відхиліть документ.")
+    return {"text":approvals.complaint(doc)}

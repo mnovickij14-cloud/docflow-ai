@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="uk" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DocFlow AI — документи під контролем</title>
-<link rel="stylesheet" href="/static/styles.css?v=2.1.0">
-<script defer src="/static/app.js?v=2.1.0"></script></head>
+<link rel="stylesheet" href="/static/styles.css?v=2.2.0">
+<script defer src="/static/app.js?v=2.2.0"></script></head>
 <body>
 <div class="layout">
 <aside class="sidebar">
@@ -19,10 +19,11 @@
     <button class="nav" data-page="activity" title="Журнал дій" aria-label="Журнал дій"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Журнал дій</span></button>
     <button class="nav" data-page="tender" title="Аналіз КП (Тендер)" aria-label="Аналіз КП (Тендер)"><span class="nav-icon" aria-hidden="true">⇄</span><span class="nav-text">Аналіз КП (Тендер)</span></button>
     <button class="nav" data-page="prices" title="Еталонний прайс" aria-label="Еталонний прайс"><span class="nav-icon" aria-hidden="true">₴</span><span class="nav-text">Еталонний прайс</span></button>
+    <button class="nav" data-page="contracts" title="Аудит договору" aria-label="Аудит договору"><span class="nav-icon" aria-hidden="true">⚖</span><span class="nav-text">Аудит договору</span></button>
     <button class="nav" data-page="integrations" title="Інтеграції" aria-label="Інтеграції"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Інтеграції</span></button>
     <button id="settings" class="nav nav-settings" aria-label="Налаштування доступу" title="Налаштування доступу"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Налаштування</span></button>
   </nav>
-  <div class="side-bottom"><div class="secure"><span class="status-dot"></span><div>Захищений простір<small>DEMO не використовує API</small></div></div><div class="version">DOCFLOW AI <span>v2.0.1</span></div></div>
+  <div class="side-bottom"><div class="secure"><span class="status-dot"></span><div>Захищений простір<small>DEMO не використовує API</small></div></div><div class="version">DOCFLOW AI <span>v2.2.0</span></div></div>
 </aside>
 <main>
 <header class="topbar"><div class="crumb">Workspace <span>/</span> <strong id="breadcrumb">Огляд</strong></div><div class="top-actions"><button class="button subtle global-search-btn" id="global-search" aria-label="Глобальний пошук">⌕ <span>Пошук</span><kbd>⌘K</kbd></button><span class="mode-label"><i></i> <span id="mode-label">DEMO</span></span><button class="button subtle" id="switch-mode">LIVE ↗</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Увімкнути світлу тему" title="Перемкнути тему">☀</button><span class="user">МН</span></div></header>
@@ -37,7 +38,7 @@
 </div>
 <section class="card table-card"><div class="card-head"><div><h2>Останні документи</h2><p>Оброблені записи та результати аудиту</p></div><button class="button subtle" id="all-docs">Всі документи →</button></div><div id="recent-table"></div></section>
 </section>
-<section id="documents" class="page hidden"><div class="page-head"><div><div class="eyebrow">РЕЄСТР</div><h1>Документи</h1><p>Переглядайте дані та результати перевірки.</p></div><div class="actions"><button class="button subtle" id="export-all">↓ Excel</button><button class="button primary new-doc">＋ Новий документ</button></div></div><section class="card"><div class="filters"><input id="search" placeholder="Пошук за назвою або номером"><select id="filter"><option value="all">Усі документи</option><option value="risk">З зауваженнями</option><option value="ok">Без зауважень</option></select><select id="type-filter" aria-label="Тип документа"><option value="all">Усі типи</option><option>Рахунок</option><option>Накладна</option><option>Комерційна пропозиція</option><option>Заявка з чату</option><option>Договір</option></select><select id="stage-filter" aria-label="Етап"><option value="all">Усі етапи</option><option value="new">Вхідні</option><option value="review">На перевірці</option><option value="approved">Перевірено</option><option value="archived">Архів</option></select><select id="sort-filter" aria-label="Сортування"><option value="recent">Нові спочатку</option><option value="vendor">Контрагент А–Я</option><option value="risk">Спочатку зауваження</option></select></div><div id="full-table"></div></section></section>
+<section id="documents" class="page hidden"><div class="page-head"><div><div class="eyebrow">РЕЄСТР</div><h1>Документи</h1><p>Переглядайте дані та результати перевірки.</p></div><div class="actions"><button class="button subtle" id="export-all">↓ Excel</button><button class="button primary new-doc">＋ Новий документ</button></div></div><section class="card"><div class="filters"><input id="search" placeholder="Пошук за назвою або номером"><select id="filter"><option value="all">Усі документи</option><option value="risk">З зауваженнями</option><option value="ok">Без зауважень</option></select><select id="type-filter" aria-label="Тип документа"><option value="all">Усі типи</option><option>Рахунок</option><option>Накладна</option><option>Комерційна пропозиція</option><option>Заявка з чату</option><option>Договір</option></select><select id="stage-filter" aria-label="Етап"><option value="all">Усі етапи</option><option value="new">Вхідні</option><option value="review">На перевірці</option><option value="approved">Перевірено</option><option value="payment_approved">Погоджено на оплату</option><option value="rejected">Відхилено</option><option value="archived">Архів</option></select><select id="sort-filter" aria-label="Сортування"><option value="recent">Нові спочатку</option><option value="vendor">Контрагент А–Я</option><option value="risk">Спочатку зауваження</option></select></div><div id="full-table"></div></section></section>
 
 <section id="inbox" class="page hidden"><div class="page-head"><div><h1>Вхідні</h1><p>Нові документи, зауваження та задачі з наближеним терміном.</p></div><button class="button primary new-doc">＋ Новий документ</button></div><div id="inbox-list" class="inbox-list"></div></section>
 <section id="pipeline" class="page hidden"><div class="page-head"><div><h1>Воронка документів</h1><p>Керуйте етапами ручної перевірки без зміни вихідних сум.</p></div><button class="button primary new-doc">＋ Новий документ</button></div><div id="pipeline-board" class="pipeline-board"></div></section>
@@ -49,6 +50,16 @@
 <section class="card padded"><h2>Додати позицію</h2><p id="price-mode-note"></p><form id="price-form" class="price-form"><input name="name" required maxlength="300" placeholder="Назва товару" aria-label="Назва товару"><input name="vendor" required maxlength="250" placeholder="Постачальник" aria-label="Постачальник"><input name="unit" required maxlength="40" placeholder="Од. (шт, пач)" aria-label="Одиниця виміру"><input name="price" required type="number" min="0" max="1000000000000" step="0.0001" placeholder="Ціна" aria-label="Затверджена ціна"><input name="currency" required pattern="[A-Za-z]{3}" maxlength="3" value="UAH" aria-label="Валюта"><button type="submit" class="button primary">＋ Зберегти</button></form><form id="price-import-form" class="price-form price-import"><label>Імпорт CSV / Excel (.xlsx)<input id="price-file" type="file" required accept=".csv,.xlsx"></label><button type="submit" class="button subtle">Імпортувати прайс</button></form><p class="note">Колонки: name, price, currency, vendor, unit. Одиниця потрібна для надійного збігу. Оновлює ціни за відповідним товаром, постачальником, валютою та одиницею.</p></section>
 <section id="price-demo-panel" class="card padded workspace-list"><h2>Тест звірки рахунку</h2><p>Змініть затверджену ціну в демо-прайсі або завантажте приклад. Тест не змінює вихідний рахунок чи серверну базу.</p><div class="actions"><button class="button subtle" id="price-demo-sample">Приклад: тонер по 1 100 грн</button><button class="button primary" id="price-preview">Перевірити демо-рахунок</button></div><div id="price-preview-result"></div></section>
 <section class="card workspace-list"><div class="filters"><input id="price-search" placeholder="Пошук товару або постачальника" aria-label="Пошук у прайсі"></div><div id="price-table"></div></section></section>
+<section id="contracts" class="page hidden">
+<div class="page-head"><div><h1>Аудит договору</h1><p>AI-скринінг фінансових та договірних ризиків з цитатами.</p></div></div>
+<section class="card padded">
+ <div id="contract-demo-input"><p>Демонстраційний договір містить три потенційно невигідні пункти.</p><button class="button subtle" id="contract-load-demo">Показати демо-договір</button><pre id="contract-sample" class="hidden"></pre></div>
+ <div id="contract-live-input" class="hidden"><label>PDF-договір (до 5 МБ, до 20 сторінок, з текстовим шаром)<input id="contract-file" type="file" accept=".pdf,application/pdf"></label><p class="or">або</p><label>Текст договору<textarea id="contract-text" rows="9" maxlength="100000" placeholder="Вставте текст договору"></textarea></label><p class="note">Текст передається Anthropic API. Перевірте право на передачу документа.</p></div>
+ <div class="actions"><button class="button primary" id="contract-run">✦ Проаналізувати договір</button></div>
+ <p class="note">Результат — попередній скринінг, не юридична консультація. Запропоновані формулювання потребують перевірки юристом.</p>
+</section>
+<div id="contract-result" class="contract-result" aria-live="polite"></div>
+</section>
 <section id="integrations" class="page hidden">
 <div class="page-head"><div><div class="eyebrow">АВТОМАТИЗАЦІЯ</div><h1>Інтеграції</h1><p>Підключайте незалежні канали прийому та передачі документів.</p></div></div>
 <div class="integration-grid">

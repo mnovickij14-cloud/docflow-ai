@@ -209,6 +209,30 @@ Google Sheets and CRM have independent destinations. Set `SHEETS_WEBHOOK_URL` (G
 
 Google Sheets і CRM підключаються незалежно; для таблиці використовуйте скрипт вище з секретом SHEETS_WEBHOOK_SECRET. Для CRM зі специфічним форматом даних використовуйте Make/n8n як адаптер полів. API читання має окремий токен. Налаштування виконуються в серверному `.env` / Render Environment, не у публічному браузері.
 
-Telegram: local long polling remains supported. Alternatively set `TELEGRAM_WEBHOOK_SECRET` (random URL-safe token), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_CHAT_IDS` and register Telegram Bot API `setWebhook` with `url=https://<host>/api/telegram/webhook`, `secret_token=<TELEGRAM_WEBHOOK_SECRET>`, `allowed_updates=["message"]`. Never run the polling worker at the same time. Private allowlisted chats only, verified Telegram secret, duplicate update protection for seven days. A failed or interrupted synchronous request may need user retry; free Render can cold-start or lose local SQLite. Use persistent storage and an always-on host for production. Credentials must not go into Git or shell history.
+Telegram: local long polling remains supported. Alternatively set `TELEGRAM_WEBHOOK_SECRET` (random URL-safe token), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_CHAT_IDS` and register Telegram Bot API `setWebhook` with `url=https://<host>/api/telegram/webhook`, `secret_token=<TELEGRAM_WEBHOOK_SECRET>`, `allowed_updates=["message","callback_query"]`. Never run the polling worker at the same time. Private allowlisted chats only, verified Telegram secret, duplicate update protection for seven days. A failed or interrupted synchronous request may need user retry; free Render can cold-start or lose local SQLite. Use persistent storage and an always-on host for production. Credentials must not go into Git or shell history.
 
 On Render, `TELEGRAM_AUTO_WEBHOOK=1` optionally registers the webhook on startup using `RENDER_EXTERNAL_URL` (only an HTTPS `onrender.com` origin). It requires a numeric private-chat allowlist, a 32–256 character URL-safe webhook secret, Claude credentials and the app token. It will not replace a webhook pointing at a different service. Registration failures are logged without credentials and do not disable the dashboard.
+
+## DocFlow 2.2 — Contract review & approval / Аудит договорів і погодження
+
+### Українською
+- Вкладка **Аудит договору**: текст або незашифрований PDF із текстовим шаром (до 5 МБ, 20 сторінок, аналіз до 100 000 символів). Скани без текстового шару потрібно попередньо OCR-розпізнати. Власний текст/PDF доступний тільки у LIVE; у DEMO готовий договір з трьома ризиками без API.
+- Claude повертає валідований звіт із рівнями High / Medium / Low, поясненням та проєктом альтернативного формулювання. Цитати перевіряються локально на відповідність доступному тексту з нормалізацією пробілів; відсутні умови позначаються без вигаданих цитат. Це попередній скринінг, не юридична консультація. Звіт не зберігає сирий текст у SQLite.
+- Кнопки **Погодити на оплату** та **Відхилити (Претензія)** у картці рахунку/накладної та приватному Telegram. Внутрішнє рішення записується у воронку та журнал. Погодження з зауваженнями заблоковане; фінальне рішення не можна перезаписати звичайним переміщенням у воронці — виправлений документ обробляється окремо. Відхилені документи блокуються для LIVE-вебхуків. Переказ коштів не здійснюється.
+- Чернетка претензії складається детерміновано з реквізитів і фактичних зауважень аудиту, включно з потенційною переплатою. Її видно у веб-панелі з кнопкою копіювання, а Telegram надсилає текст у той самий авторизований приватний чат. Лист не надсилається постачальнику автоматично.
+- Погодження DEMO зберігається лише у вкладці браузера. LIVE-статус зберігається в наявній таблиці workflow SQLite; міграції не видаляють документи.
+- Для Telegram webhook потрібні обидва типи оновлень `message` та `callback_query`; при `TELEGRAM_AUTO_WEBHOOK=1` Render реєструє їх автоматично. Не запускайте polling паралельно.
+
+### English
+- Contract screening: upload a text-layer PDF or paste text. DEMO uses a fixed three-risk fixture without API usage. LIVE returns schema-validated potential risks, severity, source-matched quotations and suggested discussion drafts; quotations are verified against extracted text, allowing whitespace differences. Missing clauses are explicitly marked. No legal opinion, guarantee, or automatic edits/signature. Scanned-only PDFs need OCR first.
+- Invoice/delivery-note review: private Telegram inline actions and web controls use a shared approval service. An audit warning blocks approval, rejection blocks LIVE export, final decisions are idempotent and audited; corrected documents are separate records. Approval is an internal workflow label, not a payment. Supplier complaint drafts are generated from existing warnings and never sent to suppliers automatically.
+- Existing document intake, vendor registry, reference price audit, comparisons, export and integrations are retained.
+
+| Endpoint | Purpose |
+| --- | --- |
+| GET /api/contract-demo | Example contract |
+| POST /api/audit-contract | JSON with mode + text or filename/file_base64 (LIVE) |
+| POST /api/decision | JSON with mode, doc_id, decision: approve/reject |
+| GET /api/complaint/{id}?mode=live | Draft for a rejected LIVE document |
+
+LIVE endpoints require X-App-Token; demo decisions are simulations. Test suite: `python -m pytest -q` (74 tests, including existing 64). External Claude and Telegram calls are mocked in automated tests; verify a fresh LIVE document after deployment. Render free SQLite remains ephemeral; production needs durable storage and access roles.

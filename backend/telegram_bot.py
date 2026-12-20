@@ -9,14 +9,14 @@ from urllib.parse import urlsplit
 import httpx
 from dotenv import load_dotenv
 
-from . import storage, ingestion, analyzer
+from . import storage, ingestion, analyzer, approvals, workspace
 from .models import ProcessRequest
 
 log=logging.getLogger("docflow.telegram")
 MAX_FILE=analyzer.MAX_FILE
 
 
-def configure_render_webhook():
+def configure_render_webhook(enable_approvals=False):
     """Opt-in setup on Render. Never replace another service's webhook."""
     if os.getenv("TELEGRAM_AUTO_WEBHOOK") != "1":
         return False
@@ -41,7 +41,7 @@ def configure_render_webhook():
             if info.get("url") and info["url"]!=target:
                 log.warning("Telegram automatic webhook: another service already configured")
                 return False
-            bot.call("setWebhook",url=target,secret_token=secret,allowed_updates=["message"])
+            bot.call("setWebhook",url=target,secret_token=secret,allowed_updates=["message","callback_query"] if enable_approvals else ["message"])
             log.info("Telegram webhook registered")
             return True
     except Exception as exc:
@@ -63,6 +63,40 @@ def transcribe_voice(raw):
     if not text:
         raise ValueError("Не вдалося розпізнати голосову заявку.")
     return text
+
+
+def authorized_update(update, allowed):
+    if not isinstance(update,dict):
+        return False
+    callback=update.get("callback_query")
+    message=(callback.get("message") if isinstance(callback,dict) else update.get("message")) or {}
+    if not isinstance(message,dict):
+        return False
+    chat=message.get("chat") or {}
+    if not isinstance(chat,dict) or chat.get("type")!="private" or str(chat.get("id")) not in allowed:
+        return False
+    if callback is not None:
+        sender=callback.get("from") or {}
+        return isinstance(sender,dict) and str(sender.get("id"))==str(chat.get("id"))
+    return True
+
+def approval_keyboard(doc_id):
+    # Telegram limits callback_data to 64 bytes; compress the SHA256 ID to 43 chars.
+    if not re.fullmatch(r"live-[a-f0-9]{64}",doc_id or ""):
+        return None
+    ref=base64.urlsafe_b64encode(bytes.fromhex(doc_id[5:])).decode().rstrip("=")
+    return {"inline_keyboard":[[
+        {"text":"✅ Погодити на оплату","callback_data":"df:a:"+ref},
+        {"text":"❌ Відхилити (Претензія)","callback_data":"df:r:"+ref}
+    ]]}
+
+def parse_callback(value):
+    if not isinstance(value,str) or not re.fullmatch(r"df:[ar]:[A-Za-z0-9_-]{43}",value):
+        return None
+    raw=base64.urlsafe_b64decode(value[5:]+"=")
+    if len(raw)!=32 or base64.urlsafe_b64encode(raw).decode().rstrip("=")!=value[5:]:
+        return None
+    return "live-"+raw.hex(), "approve" if value[3]=="a" else "reject"
 
 
 class Bot:
@@ -104,7 +138,39 @@ class Bot:
     def reply(self,chat_id,text):
         return self.call("sendMessage",chat_id=chat_id,text=text[:4000])
 
+    def handle_callback(self, callback):
+        chat=callback["message"]["chat"]
+        chat_id=str(chat["id"])
+        cb_id=callback.get("id")
+        if not isinstance(cb_id,str):
+            return None
+        target=parse_callback(callback.get("data"))
+        if not target:
+            return self.call("answerCallbackQuery",callback_query_id=cb_id,text="Невідома дія.")
+        doc_id,decision=target
+        try:
+            result=approvals.apply(approvals.Decision(doc_id=doc_id,decision=decision),source="Telegram")
+        except (LookupError,workspace.WorkspaceError) as exc:
+            return self.call("answerCallbackQuery",callback_query_id=cb_id,text=str(exc)[:190],show_alert=True)
+        self.call("answerCallbackQuery",callback_query_id=cb_id,text="Рішення зафіксовано.")
+        if result["complaint"]:
+            draft="Чернетка претензії (не надіслана):\n\n"+result["complaint"]
+            for i in range(0,len(draft),3800):
+                self.reply(chat_id,draft[i:i+3800])
+        else:
+            self.reply(chat_id,"Погоджено на оплату: внутрішній статус. Платіж не здійснено.")
+        # Make old buttons inert visually after a decision. Server also rejects conflicting replays.
+        try:
+            self.call("editMessageReplyMarkup",chat_id=chat_id,message_id=callback["message"]["message_id"],reply_markup={"inline_keyboard":[]})
+        except Exception:
+            log.info("Telegram keyboard refresh skipped")
+        return result
+
     def handle(self,update):
+        if not authorized_update(update,self.allowed):
+            return None
+        if update.get("callback_query"):
+            return self.handle_callback(update["callback_query"])
         message=update.get("message",{})
         chat=message.get("chat",{})
         chat_id=str(chat.get("id",""))
@@ -141,13 +207,16 @@ class Bot:
         except Exception as exc:
             log.warning("Telegram ingestion failed: %s",type(exc).__name__)
             return self.reply(chat_id,"Не вдалося обробити документ. Перевірте API та повторіть пізніше.")
+        keyboard=approval_keyboard(doc.get("id")) if doc.get("doc_type") in ("Рахунок","Накладна") else None
+        if keyboard:
+            return self.call("sendMessage",chat_id=chat_id,text=report(doc)[:4000],reply_markup=keyboard)
         return self.reply(chat_id,report(doc))
 
     def run(self):
         offset=None
         while True:
             try:
-                params={"timeout":25,"allowed_updates":["message"]}
+                params={"timeout":25,"allowed_updates":["message","callback_query"]}
                 if offset is not None: params["offset"]=offset
                 for update in self.call("getUpdates",**params):
                     try:

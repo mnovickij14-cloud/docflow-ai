@@ -8,7 +8,7 @@ from .models import StrictModel
 from .storage import connection
 
 Stage = Literal["new", "review", "approved", "archived"]
-STAGES = {"new": "Вхідні", "review": "На перевірці", "approved": "Перевірено", "archived": "Архів"}
+STAGES = {"new": "Вхідні", "review": "На перевірці", "approved": "Перевірено", "archived": "Архів", "payment_approved": "Погоджено на оплату", "rejected": "Відхилено"}
 
 
 class WorkspaceAction(StrictModel):
@@ -110,6 +110,8 @@ def apply(action: WorkspaceAction):
         if action.action == "stage":
             existing = db.execute("SELECT stage FROM workflow WHERE doc_id=?", (doc_id,)).fetchone()
             old = existing["stage"] if existing else "new"
+            if old in ("payment_approved", "rejected"):
+                raise WorkspaceError("Рішення вже зафіксовано; повторно обробіть виправлений документ.")
             if old != action.stage:
                 db.execute("INSERT INTO workflow VALUES (?,?,?) ON CONFLICT(doc_id) DO UPDATE SET stage=excluded.stage,updated_at=excluded.updated_at",
                            (doc_id, action.stage, now()))
