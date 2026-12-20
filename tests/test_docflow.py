@@ -192,3 +192,50 @@ def test_live_compare_fallback(api,monkeypatch):
 def test_no_sensitive_validation_echo(api):
     r=api.post("/api/process",json={"mode":"unknown","text":"private-document"})
     assert r.status_code==422 and "private-document" not in r.text
+
+def test_workspace_demo_is_readonly(api):
+    w = api.get("/api/workspace").json()
+    assert w["stages"]["df-003"] == "new"
+    assert len(w["tasks"]) == 2
+    assert api.post("/api/workspace/action", json={"mode":"demo","action":"stage","doc_id":"df-003","stage":"approved"}).status_code == 400
+    assert api.get("/api/workspace").json()["stages"]["df-003"] == "new"
+
+
+def test_workspace_live_workflow(api, monkeypatch):
+    monkeypatch.setenv("APP_TOKEN","test-token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY","test-key")
+    headers = {"X-App-Token":"test-token"}
+    storage.save("live-a",sample("df-003"),"test")
+    def action(**kwargs):
+        return api.post("/api/workspace/action",headers=headers,json={"mode":"live","doc_id":"live-a",**kwargs})
+    assert api.get("/api/workspace?mode=live").status_code == 401
+    assert action(action="stage",stage="review").json()["stages"]["live-a"] == "review"
+    assert action(action="note",text="Перевірити рахунок").status_code == 200
+    result = action(action="task_create",text="Уточнити ціну",due_date="2026-12-22").json()
+    task = result["tasks"][0]
+    assert task["done"] is False
+    assert action(action="task_toggle",task_id=task["id"],done=True).json()["tasks"][0]["done"] is True
+    storage.init()
+    snapshot = api.get("/api/workspace?mode=live",headers=headers).json()
+    assert snapshot["stages"]["live-a"] == "review"
+    assert snapshot["tasks"][0]["done"] is True
+    assert any(a["text"] == "Перевірити рахунок" for a in snapshot["activity"])
+    assert "live-a" not in api.get("/api/workspace").json()["stages"]
+    assert storage.get("live-a","live")["total_amount"] == "9700"
+    assert api.post("/api/workspace/action",headers=headers,json={"mode":"live","doc_id":"df-003","action":"stage","stage":"review"}).status_code == 404
+
+
+def test_workspace_invalid_actions(api,monkeypatch):
+    monkeypatch.setenv("APP_TOKEN","test-token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY","test-key")
+    h={"X-App-Token":"test-token"}
+    storage.save("one",sample("df-001"),"test")
+    storage.save("two",sample("df-002"),"test")
+    def act(doc_id,**fields):
+        return api.post("/api/workspace/action",headers=h,json={"mode":"live","doc_id":doc_id,**fields})
+    assert act("one",action="stage",stage="paid").status_code==422
+    assert act("one",action="note",text=" ").status_code==422
+    assert act("one",action="task_create",text="test").status_code==422
+    task=act("one",action="task_create",text="test",due_date="2026-12-22").json()["tasks"][0]
+    assert act("two",action="task_toggle",task_id=task["id"],done=True).status_code==404
+    assert api.post("/api/workspace/action",json={"mode":"live","doc_id":"one","action":"note","text":"test"}).status_code==401

@@ -1,0 +1,160 @@
+"""Optional private Telegram long-polling worker: python -m backend.telegram_bot."""
+import base64
+import logging
+import os
+import time
+from pathlib import Path, PurePosixPath
+import httpx
+from dotenv import load_dotenv
+
+from . import storage, ingestion, analyzer
+from .models import ProcessRequest
+
+log=logging.getLogger("docflow.telegram")
+MAX_FILE=analyzer.MAX_FILE
+
+
+def transcribe_voice(raw):
+    key=os.getenv("OPENAI_TRANSCRIPTION_API_KEY","")
+    if not key:
+        raise ValueError("Голосові заявки потребують OPENAI_TRANSCRIPTION_API_KEY. Надішліть текст або файл.")
+    with httpx.Client(timeout=60,trust_env=False) as client:
+        r=client.post("https://api.openai.com/v1/audio/transcriptions",
+                      headers={"Authorization":"Bearer "+key},
+                      data={"model":"gpt-4o-mini-transcribe","language":"uk"},
+                      files={"file":("voice.ogg",raw,"audio/ogg")})
+        r.raise_for_status()
+        text=r.json().get("text","").strip()
+    if not text:
+        raise ValueError("Не вдалося розпізнати голосову заявку.")
+    return text
+
+
+class Bot:
+    def __init__(self,token,allowed,client=None,ingest=None,transcribe=None):
+        self.token=token
+        self.allowed={str(x) for x in allowed}
+        self.http=client or httpx.Client(timeout=40,trust_env=False)
+        self.ingest=ingest or ingestion.ingest
+        self.transcribe=transcribe or transcribe_voice
+
+    def call(self,method,**params):
+        r=self.http.post(f"https://api.telegram.org/bot{self.token}/{method}",json=params)
+        r.raise_for_status()
+        body=r.json()
+        if not body.get("ok"):
+            raise RuntimeError("Telegram API rejected request")
+        return body["result"]
+
+    def download(self,attachment):
+        if attachment.get("file_size",0)>MAX_FILE:
+            raise ValueError("Максимальний файл — 5 МБ.")
+        info=self.call("getFile",file_id=attachment["file_id"])
+        path=info.get("file_path","")
+        if not path or path.startswith("/") or ".." in PurePosixPath(path).parts or "?" in path or "#" in path:
+            raise ValueError("Некоректний шлях файлу Telegram.")
+        if info.get("file_size",0)>MAX_FILE:
+            raise ValueError("Максимальний файл — 5 МБ.")
+        data=bytearray()
+        with self.http.stream("GET",f"https://api.telegram.org/file/bot{self.token}/{path}") as response:
+            response.raise_for_status()
+            for chunk in response.iter_bytes():
+                data.extend(chunk)
+                if len(data)>MAX_FILE:
+                    raise ValueError("Максимальний файл — 5 МБ.")
+        if not data:
+            raise ValueError("Порожній файл.")
+        return bytes(data)
+
+    def reply(self,chat_id,text):
+        return self.call("sendMessage",chat_id=chat_id,text=text[:4000])
+
+    def handle(self,update):
+        message=update.get("message",{})
+        chat=message.get("chat",{})
+        chat_id=str(chat.get("id",""))
+        if chat.get("type")!="private" or chat_id not in self.allowed:
+            return None
+        text=message.get("text","").strip()
+        if text.startswith("/"):
+            return self.reply(chat_id,"DocFlow AI · Приватний прийом документів. Надішліть фото, PDF, текст або (за умови налаштування) голосову заявку. Файл до 5 МБ. Документи обробляються Claude; голос — додатковим сервісом транскрипції, якщо ввімкнено.")
+        try:
+            if message.get("photo"):
+                photo=message["photo"][-1]
+                raw=self.download(photo)
+                data=ProcessRequest(mode="live",filename="telegram-photo.jpg",file_base64=base64.b64encode(raw).decode())
+            elif message.get("document"):
+                attachment=message["document"]
+                name=Path(attachment.get("file_name","document")).name
+                if Path(name).suffix.lower() not in analyzer.MEDIA:
+                    raise ValueError("Підтримуються PDF, PNG, JPEG та WebP.")
+                raw=self.download(attachment)
+                data=ProcessRequest(mode="live",filename=name,file_base64=base64.b64encode(raw).decode())
+            elif message.get("voice"):
+                if self.transcribe is transcribe_voice and not os.getenv("OPENAI_TRANSCRIPTION_API_KEY"):
+                    raise ValueError("Голосові заявки не налаштовано. Надішліть текст або файл.")
+                data=ProcessRequest(mode="live",text=self.transcribe(self.download(message["voice"])))
+            elif text:
+                data=ProcessRequest(mode="live",text=text)
+            else:
+                return self.reply(chat_id,"Надішліть фото документа, PDF, текст або голосову заявку.")
+            doc=self.ingest(data,source="Telegram · "+(data.filename or "заявка"))
+        except ValueError:
+            return self.reply(chat_id,"Документ не оброблено. Перевірте формат, розмір до 5 МБ та налаштування голосових заявок.")
+        except ingestion.BusyError:
+            return self.reply(chat_id,"AI зайнятий. Повторіть пізніше.")
+        except Exception as exc:
+            log.warning("Telegram ingestion failed: %s",type(exc).__name__)
+            return self.reply(chat_id,"Не вдалося обробити документ. Перевірте API та повторіть пізніше.")
+        return self.reply(chat_id,report(doc))
+
+    def run(self):
+        offset=None
+        while True:
+            try:
+                params={"timeout":25,"allowed_updates":["message"]}
+                if offset is not None: params["offset"]=offset
+                for update in self.call("getUpdates",**params):
+                    try:
+                        self.handle(update)
+                    except Exception as exc:
+                        log.warning("Telegram update failed: %s",type(exc).__name__)
+                    offset=update["update_id"]+1
+            except Exception as exc:
+                # Never print exception strings: URLs include the bot token.
+                log.warning("Telegram polling failed: %s",type(exc).__name__)
+                time.sleep(5)
+
+
+def report(doc):
+    lines=["DocFlow AI · Документ оброблено",f"{doc['doc_type']} · {doc.get('doc_number') or 'без номера'}",
+           f"Контрагент: {doc.get('vendor_name') or 'невідомо'}",
+           f"Сума: {doc.get('total_amount') or '—'} {doc.get('currency') or ''}",
+           f"Арифметичні розбіжності: {doc.get('math_discrepancy','0.00')}",
+           f"Потенційна переплата за прайсом: {doc.get('price_audit',{}).get('overpayment','0.00')} {doc.get('currency') or ''}",
+           f"Позицій: {len(doc.get('items',[]))}","Зауваження:"]
+    lines += ["• "+w for w in doc.get("audit_warnings",[])] or ["Немає виявлених зауважень."]
+    lines.append("Запис збережено в LIVE-реєстрі. Перевірте дані перед оплатою.")
+    return "\n".join(lines)
+
+
+def main():
+    load_dotenv(Path(__file__).resolve().parents[1]/".env")
+    token=os.getenv("TELEGRAM_BOT_TOKEN","").strip()
+    allowed={x.strip() for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS","").split(",") if x.strip()}
+    if not token:
+        print("Telegram worker disabled: TELEGRAM_BOT_TOKEN not set.")
+        return
+    if not allowed or any(not x.isdigit() for x in allowed) or not os.getenv("ANTHROPIC_API_KEY") or not os.getenv("APP_TOKEN"):
+        print("Telegram worker requires private numeric TELEGRAM_ALLOWED_CHAT_IDS, ANTHROPIC_API_KEY and APP_TOKEN.")
+        return
+    logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    storage.init()
+    bot=Bot(token,allowed)
+    try: bot.run()
+    finally: bot.http.close()
+
+
+if __name__=="__main__":
+    main()

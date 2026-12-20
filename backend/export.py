@@ -18,8 +18,8 @@ def excel(docs):
         for item in d["items"]:
             def number(key): return Decimal(item[key]) if item[key] is not None else None
             items.append([d["id"], d["vendor_name"], item["name"], number("quantity"), item["unit"], number("price"), number("total"), d["currency"]])
-        for kind, key in [("Математика", "math_warnings"), ("Аналіз", "ai_warnings")]:
-            for w in d[key]:
+        for kind, key in [("Математика", "math_warnings"), ("Аналіз", "ai_warnings"), ("Еталонний прайс", "price_warnings")]:
+            for w in d.get(key,[]):
                 warnings.append([d["id"], d["vendor_name"], kind, w])
     for sheet, widths in [(summary, [24,28,32,20,15,18,12,65,12]), (items,[24,32,36,16,12,18,22,12]), (warnings,[24,32,20,100])]:
         sheet.freeze_panes = "A2"

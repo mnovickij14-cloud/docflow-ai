@@ -1,9 +1,7 @@
 from contextlib import asynccontextmanager
-import hashlib
 import hmac
 import logging
 import os
-import threading
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
@@ -11,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from . import storage, analyzer
+from . import storage, analyzer, workspace, prices, webhook as webhook_module, ingestion
 from .demo import SAMPLES, sample_text
 from .models import ProcessRequest, Selection
 from .compare import compare
@@ -21,14 +19,14 @@ ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 log = logging.getLogger("docflow")
 Mode = Literal["demo", "live"]
-live_slots = threading.BoundedSemaphore(2)
+live_slots = ingestion.slots
 
 @asynccontextmanager
 async def lifespan(app):
     storage.init()
     yield
 
-app = FastAPI(title="DocFlow AI", version="1.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="DocFlow AI", version="2.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=ROOT / "frontend"), name="static")
 
 class BodyLimit:
@@ -122,25 +120,16 @@ def process(data: ProcessRequest, x_app_token: str | None = Header(None)):
         return storage.get(id, "demo")
     if data.demo_id or bool(data.text) == bool(data.file_base64) or bool(data.filename) != bool(data.file_base64):
         raise HTTPException(400, "Надайте один текст або файл із назвою.")
-    digest = hashlib.sha256((data.text or (data.filename + ":" + data.file_base64)).encode()).hexdigest()
-    id = "live-" + digest
-    existing = storage.get(id, "live")
-    if existing:
-        return existing
-    if not live_slots.acquire(blocking=False):
-        raise HTTPException(429, "AI зайнятий. Повторіть пізніше.")
     try:
-        doc = analyzer.extract(data.text, data.filename, data.file_base64)
-        return storage.save(id, doc, Path(data.filename).name if data.filename else "Текст заявки")
+        return ingestion.ingest(data)
+    except ingestion.BusyError as exc:
+        raise HTTPException(429, "AI зайнятий. Повторіть пізніше.") from exc
     except ValueError as exc:
-        # Validation errors may include untrusted document contents; avoid echo.
         log.warning("Document validation failed: %s", type(exc).__name__)
         raise HTTPException(422, "Некоректний формат або структура документа.") from exc
     except Exception as exc:
         log.warning("Extraction failed: %s", type(exc).__name__)
         raise HTTPException(502, "AI не завершив обробку. Перевірте модель, баланс та формат.") from exc
-    finally:
-        live_slots.release()
 
 
 @app.post("/api/compare")
@@ -181,7 +170,76 @@ def webhook(id: str, mode: Mode = "demo", x_app_token: str | None = Header(None)
     doc = storage.get(id, mode)
     if not doc:
         raise HTTPException(404, "Документ не знайдено.")
-    warnings = doc["audit_warnings"]
-    return {"simulated": True, "destination": "CRM / 1C (локальна симуляція)", "status_code": 422 if warnings else 200,
-            "message": "Потрібна ручна перевірка перед передачею." if warnings else "Симульовано успішний прийом JSON. Зовнішніх запитів немає.",
-            "payload": {"event": "document.processed", "schema_version": 1, "document": doc}}
+    result=webhook_module.deliver(doc,mode)
+    if mode=="live":
+        with storage.connection() as db:
+            workspace.append_activity(db,id,"webhook",f"Webhook: {result['status_code']} · {result['message']}")
+    return result
+
+
+@app.get("/api/workspace")
+def workspace_endpoint(mode: Mode = "demo", x_app_token: str | None = Header(None)):
+    authorize(mode, x_app_token)
+    return workspace.snapshot(mode)
+
+
+@app.post("/api/workspace/action")
+def workspace_action(action: workspace.WorkspaceAction, x_app_token: str | None = Header(None)):
+    authorize(action.mode, x_app_token)
+    try:
+        return workspace.apply(action)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except workspace.WorkspaceError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/reference-prices")
+def reference_prices(mode: Mode = "demo", x_app_token: str | None = Header(None)):
+    authorize(mode,x_app_token)
+    with storage.connection() as db:
+        return prices.get_prices(db,mode)
+
+
+@app.post("/api/reference-prices")
+def set_reference_prices(data: prices.PriceRequest, x_app_token: str | None = Header(None)):
+    authorize(data.mode,x_app_token)
+    if data.mode=="demo":
+        raise HTTPException(400,"DEMO-прайс доступний лише для читання. Для запису потрібен LIVE.")
+    with storage.connection() as db:
+        prices.upsert(db,data.mode,data.rows)
+    return {"imported":len(data.rows)}
+
+
+@app.post("/api/reference-prices/import")
+def import_reference_prices(data: prices.PriceImport, x_app_token: str | None = Header(None)):
+    authorize(data.mode,x_app_token)
+    try:
+        rows=prices.parse_file(data.filename,data.file_base64)
+    except Exception as exc:
+        raise HTTPException(422,"Прайс не імпортовано: перевірте формат, колонки та значення.") from exc
+    if data.mode=="demo":
+        return {"imported":0,"preview":[r.model_dump(mode="json") for r in rows]}
+    with storage.connection() as db:
+        prices.upsert(db,data.mode,rows)
+    return {"imported":len(rows)}
+
+
+@app.get("/api/analytics")
+def analytics(mode: Mode = "demo", x_app_token: str | None = Header(None)):
+    authorize(mode,x_app_token)
+    return storage.analytics(mode)
+
+
+@app.get("/api/integrations/status")
+def integration_status(mode: Mode = "demo", x_app_token: str | None = Header(None)):
+    authorize(mode,x_app_token)
+    return {"webhook_configured": bool(mode=="live" and os.getenv("WEBHOOK_URL")),
+            "telegram_configured":bool(mode=="live" and os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_ALLOWED_CHAT_IDS"))}
+
+@app.post("/api/reference-prices/preview")
+def preview_price_audit(data: prices.PricePreview):
+    from .demo import sample
+    if data.demo_id not in SAMPLES:
+        raise HTTPException(404,"Демо-документ не знайдено.")
+    return prices.price_audit(sample(data.demo_id),[r.model_dump(mode="json") for r in data.rows])
