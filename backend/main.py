@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from . import storage, analyzer, workspace, prices, webhook as webhook_module, ingestion
+from . import telegram_bot
 from .demo import SAMPLES, sample_text
 from .models import ProcessRequest, Selection
 from .compare import compare
@@ -165,15 +166,15 @@ def export(mode: Mode = "demo", id: str | None = None, x_app_token: str | None =
 
 
 @app.post("/api/webhook/{id}")
-def webhook(id: str, mode: Mode = "demo", x_app_token: str | None = Header(None)):
+def webhook(id: str, mode: Mode = "demo", x_app_token: str | None = Header(None), destination: Literal["default", "sheets", "crm"] = "default"):
     authorize(mode, x_app_token)
     doc = storage.get(id, mode)
     if not doc:
         raise HTTPException(404, "Документ не знайдено.")
-    result=webhook_module.deliver(doc,mode)
+    result=webhook_module.deliver(doc,mode,destination=destination)
     if mode=="live":
         with storage.connection() as db:
-            workspace.append_activity(db,id,"webhook",f"Webhook: {result['status_code']} · {result['message']}")
+            workspace.append_activity(db,id,"webhook",f"{result['destination']}: {result['status_code']} · {result['message']}")
     return result
 
 
@@ -234,8 +235,67 @@ def analytics(mode: Mode = "demo", x_app_token: str | None = Header(None)):
 @app.get("/api/integrations/status")
 def integration_status(mode: Mode = "demo", x_app_token: str | None = Header(None)):
     authorize(mode,x_app_token)
-    return {"webhook_configured": bool(mode=="live" and os.getenv("WEBHOOK_URL")),
-            "telegram_configured":bool(mode=="live" and os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_ALLOWED_CHAT_IDS"))}
+    targets=webhook_module.status() if mode=="live" else {k:False for k in webhook_module.DESTINATIONS}
+    return {"webhook_configured":targets["default"], "destinations":targets,
+            "crm_api_configured":bool(mode=="live" and os.getenv("CRM_READ_TOKEN")),
+            "telegram_configured":bool(mode=="live" and os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_ALLOWED_CHAT_IDS")),
+            "telegram_webhook_configured":bool(mode=="live" and os.getenv("TELEGRAM_WEBHOOK_SECRET"))}
+
+
+def authorize_crm(token):
+    secret=os.getenv("CRM_READ_TOKEN", "")
+    if not secret:
+        raise HTTPException(503,"CRM API не налаштовано.")
+    if not token or not hmac.compare_digest(token.encode(),secret.encode()):
+        raise HTTPException(401,"Потрібен токен CRM.")
+
+
+@app.get("/api/integration/documents")
+def crm_documents(x_crm_token: str | None = Header(None)):
+    authorize_crm(x_crm_token)
+    return {"schema_version":1,"documents":storage.list_docs("live")}
+
+
+@app.get("/api/integration/documents/{id}")
+def crm_document(id: str, x_crm_token: str | None = Header(None)):
+    authorize_crm(x_crm_token)
+    doc=storage.get(id,"live")
+    if not doc:
+        raise HTTPException(404,"Документ не знайдено.")
+    return webhook_module.payload(doc)
+
+
+@app.post("/api/telegram/webhook")
+def telegram_update(update: dict, x_telegram_bot_api_secret_token: str | None = Header(None)):
+    secret=os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+    token=os.getenv("TELEGRAM_BOT_TOKEN", "")
+    allowed={x.strip() for x in os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "").split(",") if x.strip()}
+    if not secret or not token or not allowed or not os.getenv("ANTHROPIC_API_KEY"):
+        raise HTTPException(503,"Telegram webhook не налаштовано.")
+    if not x_telegram_bot_api_secret_token or not hmac.compare_digest(x_telegram_bot_api_secret_token.encode(),secret.encode()):
+        raise HTTPException(401,"Некоректний Telegram secret.")
+    update_id=update.get("update_id")
+    if type(update_id) is not int or update_id<0:
+        raise HTTPException(422,"Некоректний update_id.")
+    message=update.get("message") or {}
+    chat=message.get("chat") or {}
+    if chat.get("type")!="private" or str(chat.get("id")) not in allowed:
+        return {"ok":True}
+    with storage.connection() as db:
+        db.execute("DELETE FROM telegram_updates WHERE created_at < datetime('now','-7 days')")
+        if not db.execute("INSERT OR IGNORE INTO telegram_updates VALUES (?,datetime('now'))",(update_id,)).rowcount:
+            return {"ok":True,"duplicate":True}
+    bot=telegram_bot.Bot(token,allowed)
+    try:
+        bot.handle(update)
+    except Exception as exc:
+        log.warning("Telegram webhook failed: %s",type(exc).__name__)
+        with storage.connection() as db:
+            db.execute("DELETE FROM telegram_updates WHERE update_id=?",(update_id,))
+        raise HTTPException(502,"Telegram update failed.")
+    finally:
+        bot.http.close()
+    return {"ok":True}
 
 @app.post("/api/reference-prices/preview")
 def preview_price_audit(data: prices.PricePreview):

@@ -26,6 +26,7 @@ def init():
         db.execute("""CREATE TABLE IF NOT EXISTS documents (
             id TEXT PRIMARY KEY, mode TEXT NOT NULL, data TEXT NOT NULL,
             source_name TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        db.execute("CREATE TABLE IF NOT EXISTS telegram_updates (update_id INTEGER PRIMARY KEY, created_at TEXT NOT NULL)")
         from .workspace import init_schema
         init_schema(db)
         prices.init_schema(db)

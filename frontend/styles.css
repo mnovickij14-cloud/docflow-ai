@@ -241,3 +241,42 @@ footer{color:var(--muted);padding:0 28px 22px}
 .metric-value{overflow-wrap:anywhere}
 @media(max-width:1150px){.price-form{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.price-form,.price-form.price-import{grid-template-columns:1fr}}
+
+/* Keep every navigation action named and reachable at every screen width. */
+.sidebar nav{display:grid;gap:4px;flex-shrink:0;overflow:visible;min-width:0}
+.sidebar .nav{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;justify-content:start;gap:9px;margin:0;min-width:0;text-align:left;font-size:13px;padding:10px 9px;color:var(--ink)}
+.sidebar .nav .nav-icon{display:block;width:22px;font-size:18px;line-height:1;text-align:center;flex-shrink:0;color:var(--muted)}
+.sidebar .nav .nav-text{width:auto;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.35;text-align:left;color:inherit;font-weight:600}
+.sidebar .nav.active .nav-icon{color:var(--teal)}
+.sidebar .nav b{display:inline-block;margin:0;justify-self:end;padding:0 5px;min-width:19px;text-align:center;font-size:11px;line-height:18px}
+.sidebar .nav-settings{margin-top:9px;border-color:var(--line)}
+@media(max-width:900px){
+  .layout{display:block}
+  .sidebar{position:relative;top:auto;display:flex;flex-direction:column;align-items:stretch;height:auto;max-width:100%;padding:12px 16px;gap:10px;overflow:visible;border-right:0;border-bottom:1px solid var(--line)}
+  .sidebar .brand{padding:0;margin:0;border:0;align-self:flex-start;gap:9px}
+  .sidebar .brand>div{display:block;font-size:17px}
+  .sidebar .brand small{display:none}
+  .sidebar .brandmark{width:32px;height:32px;font-size:20px}
+  .sidebar .workspace,.sidebar .nav-label,.sidebar .side-bottom{display:none}
+  .sidebar nav{width:100%;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;overflow:visible;flex:initial}
+  .sidebar nav .nav{width:100%;min-width:0;min-height:44px;flex:initial;border:1px solid var(--line);background:var(--panel);padding:8px 7px;gap:6px;grid-template-columns:18px minmax(0,1fr) auto}
+  .sidebar nav .nav .nav-text{font-size:12px}
+  .sidebar nav .nav .nav-icon{width:18px;font-size:16px}
+  .sidebar nav .nav.active{background:rgba(56,189,248,.13);border-color:var(--line-strong)}
+  .sidebar .nav-settings{margin:0}
+}
+@media(max-width:700px){.sidebar nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){
+  .sidebar{padding:10px 12px;gap:9px}
+  .sidebar nav .nav{min-height:52px;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;text-align:center;gap:3px;padding:7px 18px 7px 5px;position:relative}
+  .sidebar nav .nav .nav-text{text-align:center;font-size:11.5px;line-height:1.25}
+  .sidebar nav .nav b{position:absolute;top:5px;right:5px;min-width:14px;line-height:15px;padding:0 3px;font-size:9px}
+  .sidebar nav .nav.active::before{top:6px;bottom:6px}
+}
+@media(max-width:340px){.sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.integration-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.integration-grid .tag{white-space:normal;overflow-wrap:anywhere;margin-bottom:12px}
+.integration-form{display:grid;grid-template-columns:minmax(150px,1fr) minmax(180px,2fr) auto;align-items:end;gap:12px;margin:15px 0}
+.integration-form label{display:grid;gap:6px;color:var(--muted);min-width:0;font-weight:600}
+.integration-form select{width:100%;min-width:0}
+@media(max-width:900px){.integration-grid{grid-template-columns:1fr}.integration-form{grid-template-columns:1fr}}

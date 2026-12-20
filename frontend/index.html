@@ -1,27 +1,28 @@
 <!doctype html>
 <html lang="uk" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DocFlow AI — документи під контролем</title>
-<link rel="stylesheet" href="/static/styles.css?v=2.0.0">
-<script defer src="/static/app.js?v=2.0.0"></script></head>
+<link rel="stylesheet" href="/static/styles.css?v=2.1.0">
+<script defer src="/static/app.js?v=2.1.0"></script></head>
 <body>
 <div class="layout">
 <aside class="sidebar">
   <div class="brand"><span class="brandmark" aria-hidden="true">D<span>✦</span></span><div>DocFlow<span class="accent"> AI</span><small>Document intelligence</small></div></div>
   <div class="workspace"><span class="avatar">DF</span><div>Робочий простір<small>Business workspace</small></div></div>
   <div class="nav-label">РОБОЧИЙ ПРОСТІР</div>
-  <nav>
-  <button class="nav active" data-page="dashboard" aria-label="Огляд" title="Огляд"><span>▦</span> Огляд</button>
-  <button class="nav" data-page="documents" aria-label="Документи" title="Документи"><span>▤</span> Документи <b id="nav-count">3</b></button>
-  <button class="nav" data-page="inbox" aria-label="Вхідні" title="Вхідні"><span>▣</span> Вхідні <b id="inbox-count">0</b></button>
-  <button class="nav" data-page="pipeline" aria-label="Воронка" title="Воронка"><span>▥</span> Воронка</button>
-  <button class="nav" data-page="vendors" aria-label="Контрагенти" title="Контрагенти"><span>♙</span> Контрагенти</button>
-  <button class="nav" data-page="tasks" aria-label="Задачі" title="Задачі"><span>☑</span> Задачі <b id="task-count">0</b></button>
-  <button class="nav" data-page="activity" aria-label="Журнал дій" title="Журнал дій"><span>◷</span> Журнал дій</button>
-  <button class="nav" data-page="tender" aria-label="Аналіз КП (Тендер)" title="Аналіз КП (Тендер)"><span>⇄</span> Аналіз КП (Тендер)</button>
-  <button class="nav" data-page="prices" aria-label="Еталонний прайс" title="Еталонний прайс"><span>₴</span> Еталонний прайс</button>
-  <button class="nav" data-page="integrations" aria-label="Інтеграції" title="Інтеграції"><span>↗</span> Інтеграції</button>
+  <nav aria-label="Розділи DocFlow">
+    <button class="nav active" data-page="dashboard" title="Огляд" aria-label="Огляд" aria-current="page"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-text">Огляд</span></button>
+    <button class="nav" data-page="documents" title="Документи" aria-label="Документи"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Документи</span><b id="nav-count">3</b></button>
+    <button class="nav" data-page="inbox" title="Вхідні" aria-label="Вхідні"><span class="nav-icon" aria-hidden="true">▣</span><span class="nav-text">Вхідні</span><b id="inbox-count">0</b></button>
+    <button class="nav" data-page="pipeline" title="Воронка" aria-label="Воронка"><span class="nav-icon" aria-hidden="true">▥</span><span class="nav-text">Воронка</span></button>
+    <button class="nav" data-page="vendors" title="Контрагенти" aria-label="Контрагенти"><span class="nav-icon" aria-hidden="true">♙</span><span class="nav-text">Контрагенти</span></button>
+    <button class="nav" data-page="tasks" title="Задачі" aria-label="Задачі"><span class="nav-icon" aria-hidden="true">☑</span><span class="nav-text">Задачі</span><b id="task-count">0</b></button>
+    <button class="nav" data-page="activity" title="Журнал дій" aria-label="Журнал дій"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Журнал дій</span></button>
+    <button class="nav" data-page="tender" title="Аналіз КП (Тендер)" aria-label="Аналіз КП (Тендер)"><span class="nav-icon" aria-hidden="true">⇄</span><span class="nav-text">Аналіз КП (Тендер)</span></button>
+    <button class="nav" data-page="prices" title="Еталонний прайс" aria-label="Еталонний прайс"><span class="nav-icon" aria-hidden="true">₴</span><span class="nav-text">Еталонний прайс</span></button>
+    <button class="nav" data-page="integrations" title="Інтеграції" aria-label="Інтеграції"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Інтеграції</span></button>
+    <button id="settings" class="nav nav-settings" aria-label="Налаштування доступу" title="Налаштування доступу"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Налаштування</span></button>
   </nav>
-  <div class="side-bottom"><div class="secure"><span class="status-dot"></span><div>Захищений простір<small>DEMO не використовує API</small></div></div><button id="settings" class="nav" aria-label="Налаштування доступу" title="Налаштування доступу"><span>⚙</span> Налаштування доступу</button><div class="version">DOCFLOW AI <span>v2.0</span></div></div>
+  <div class="side-bottom"><div class="secure"><span class="status-dot"></span><div>Захищений простір<small>DEMO не використовує API</small></div></div><div class="version">DOCFLOW AI <span>v2.0.1</span></div></div>
 </aside>
 <main>
 <header class="topbar"><div class="crumb">Workspace <span>/</span> <strong id="breadcrumb">Огляд</strong></div><div class="top-actions"><button class="button subtle global-search-btn" id="global-search" aria-label="Глобальний пошук">⌕ <span>Пошук</span><kbd>⌘K</kbd></button><span class="mode-label"><i></i> <span id="mode-label">DEMO</span></span><button class="button subtle" id="switch-mode">LIVE ↗</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Увімкнути світлу тему" title="Перемкнути тему">☀</button><span class="user">МН</span></div></header>
@@ -48,14 +49,25 @@
 <section class="card padded"><h2>Додати позицію</h2><p id="price-mode-note"></p><form id="price-form" class="price-form"><input name="name" required maxlength="300" placeholder="Назва товару" aria-label="Назва товару"><input name="vendor" required maxlength="250" placeholder="Постачальник" aria-label="Постачальник"><input name="unit" required maxlength="40" placeholder="Од. (шт, пач)" aria-label="Одиниця виміру"><input name="price" required type="number" min="0" max="1000000000000" step="0.0001" placeholder="Ціна" aria-label="Затверджена ціна"><input name="currency" required pattern="[A-Za-z]{3}" maxlength="3" value="UAH" aria-label="Валюта"><button type="submit" class="button primary">＋ Зберегти</button></form><form id="price-import-form" class="price-form price-import"><label>Імпорт CSV / Excel (.xlsx)<input id="price-file" type="file" required accept=".csv,.xlsx"></label><button type="submit" class="button subtle">Імпортувати прайс</button></form><p class="note">Колонки: name, price, currency, vendor, unit. Одиниця потрібна для надійного збігу. Оновлює ціни за відповідним товаром, постачальником, валютою та одиницею.</p></section>
 <section id="price-demo-panel" class="card padded workspace-list"><h2>Тест звірки рахунку</h2><p>Змініть затверджену ціну в демо-прайсі або завантажте приклад. Тест не змінює вихідний рахунок чи серверну базу.</p><div class="actions"><button class="button subtle" id="price-demo-sample">Приклад: тонер по 1 100 грн</button><button class="button primary" id="price-preview">Перевірити демо-рахунок</button></div><div id="price-preview-result"></div></section>
 <section class="card workspace-list"><div class="filters"><input id="price-search" placeholder="Пошук товару або постачальника" aria-label="Пошук у прайсі"></div><div id="price-table"></div></section></section>
-<section id="integrations" class="page hidden"><div class="page-head"><div><div class="eyebrow">АВТОМАТИЗАЦІЯ</div><h1>Інтеграції</h1><p>Telegram, Google Sheets, Make, n8n та CRM / ERP.</p></div></div><section class="card padded"><span class="tag purple" id="webhook-mode">SIMULATION</span><h2>Webhook · Google Sheets / Make / n8n</h2><p id="webhook-config">У DEMO дані не відправляються.</p><div class="actions"><select id="webhook-select" aria-label="Документ для webhook"></select><button class="button primary" id="webhook-run">Відправити в CRM / 1C</button></div><pre id="webhook-result">Виберіть документ.</pre><p class="note">LIVE надсилає структурований документ за серверним WEBHOOK_URL після явного підтвердження. Документи з зауваженнями блокуються; повтори можуть створити дублікати.</p></section><section class="card padded workspace-list"><span class="tag purple" id="telegram-status">TELEGRAM</span><h2>Telegram-бот</h2><p>Приймає фото, PDF, текстові та налаштовані голосові заявки від дозволених приватних чатів. Записи з’являються у LIVE-реєстрі.</p><p>Запуск воркера: <code>python -m backend.telegram_bot</code>. Задайте TELEGRAM_BOT_TOKEN та TELEGRAM_ALLOWED_CHAT_IDS у .env. Для голосу опціонально OPENAI_TRANSCRIPTION_API_KEY.</p></section></section>
+<section id="integrations" class="page hidden">
+<div class="page-head"><div><div class="eyebrow">АВТОМАТИЗАЦІЯ</div><h1>Інтеграції</h1><p>Підключайте незалежні канали прийому та передачі документів.</p></div></div>
+<div class="integration-grid">
+<section class="card padded"><span class="tag purple" id="telegram-status">TELEGRAM</span><h2>Telegram-бот</h2><p>Прийом фото, PDF та текстових заявок у приватному чаті. Єдиний реєстр і аудит DocFlow.</p><p id="telegram-config" class="note">Налаштування: TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_CHAT_IDS.</p></section>
+<section class="card padded"><span class="tag purple" id="sheets-status">GOOGLE SHEETS</span><h2>Google Таблиці</h2><p>Окремий Webhook для журналу документів у Google Sheets. Передача після перевірки.</p><p class="note">SHEETS_WEBHOOK_URL і SHEETS_WEBHOOK_SECRET на сервері.</p></section>
+<section class="card padded"><span class="tag purple" id="crm-status">CRM / ERP</span><h2>Будь-яка CRM з API</h2><p>JSON webhook, авторизація Bearer / X-API-Key, підпис HMAC. Make або n8n для систем із власною схемою.</p><p class="note">CRM_WEBHOOK_URL; окремий CRM_READ_TOKEN для читання документів через API.</p><p id="crm-api-status" class="note"></p></section>
+</div>
+<section class="card padded workspace-list"><span class="tag purple" id="webhook-mode">SIMULATION</span><h2>Відправити документ</h2><p id="webhook-config">У DEMO дані не відправляються.</p><div class="integration-form"><label>Отримувач<select id="webhook-destination" aria-label="Отримувач"><option value="sheets">Google Таблиці</option><option value="crm">CRM / ERP</option><option value="default">Інший webhook (Make / n8n)</option></select></label><label>Документ<select id="webhook-select" aria-label="Документ для webhook"></select></label><button class="button primary" id="webhook-run">Відправити</button></div><pre id="webhook-result">Виберіть документ і отримувача.</pre><p class="note">LIVE надсилає дані лише після явного підтвердження. Документи з зауваженнями блокуються. Перед повтором перевірте журнал отримувача.</p></section>
+<section class="card padded workspace-list"><h2>API для розробника CRM</h2><p>Доступ тільки для читання LIVE-реєстру через окремий токен, без адміністративного APP_TOKEN.</p><pre>GET /api/integration/documents
+GET /api/integration/documents/{id}
+X-CRM-Token: &lt;CRM_READ_TOKEN&gt;</pre><a class="link-button" href="/openapi.json" target="_blank" rel="noopener">Переглянути OpenAPI JSON →</a></section>
+</section>
 </div><footer>DocFlow AI · Інтелектуальна обробка документів <span>SQLite · FastAPI · Claude</span></footer>
 </main></div>
 <dialog id="process-dialog"><form method="dialog" class="dialog-head"><div><h2>Новий документ</h2><p id="process-note"></p></div><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body">
 <div id="demo-input"><label>Демонстраційний документ<select id="sample-select"></select></label><pre id="sample-preview"></pre></div>
 <div id="live-input" class="hidden"><label>Файл PDF / зображення <input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"></label><p class="or">або</p><label>Текст заявки<textarea id="raw-text" rows="7" placeholder="Вставте текст документа або повідомлення…"></textarea></label><p class="note">Підтверджуючи обробку, ви передаєте вибраний документ Anthropic API. Не завантажуйте дані без дозволу.</p></div>
 <div id="process-error" role="alert" class="error hidden"></div><button class="button primary wide" id="process-run">✦ Обробити документ</button></div></dialog>
-<dialog id="detail-dialog" class="detail-dialog"><form method="dialog" class="dialog-head"><div><span class="eyebrow">РЕЗУЛЬТАТ ОБРОБКИ</span><h2 id="detail-title"></h2></div><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body" id="detail-body"></div><div class="dialog-footer"><button class="button subtle" id="detail-export">↓ Excel (.xlsx)</button><button class="button primary" id="detail-webhook">Відправити в CRM / 1C</button></div></dialog>
+<dialog id="detail-dialog" class="detail-dialog"><form method="dialog" class="dialog-head"><div><span class="eyebrow">РЕЗУЛЬТАТ ОБРОБКИ</span><h2 id="detail-title"></h2></div><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body" id="detail-body"></div><div class="dialog-footer"><button class="button subtle" id="detail-export">↓ Excel (.xlsx)</button><button class="button primary" id="detail-webhook">Передати в інтеграцію</button></div></dialog>
 <dialog id="access-dialog"><form method="dialog" class="dialog-head"><h2>Доступ до LIVE</h2><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body"><p>На сервері мають бути задані ANTHROPIC_API_KEY та APP_TOKEN. Токен зберігається тільки в пам'яті вкладки.</p><label>APP_TOKEN<input id="token" type="password" autocomplete="off"></label><p class="note">LIVE використовує платний API. DEMO завжди безкоштовний.</p><div id="access-error" class="error hidden"></div><button class="button primary wide" id="access-run">Увімкнути LIVE</button></div></dialog>
 <dialog id="search-dialog"><form method="dialog" class="dialog-head"><h2>Глобальний пошук</h2><button class="close" aria-label="Закрити">×</button></form><div class="dialog-body"><input id="global-query" placeholder="Документ, контрагент, позиція, задача…" aria-label="Глобальний пошук"><div id="global-results"></div></div></dialog><div class="toast hidden" id="toast" role="status"></div>
 </body></html>

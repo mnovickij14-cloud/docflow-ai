@@ -165,3 +165,60 @@ def test_telegram_file_limit(monkeypatch):
     bot=Bot("fake-token",["123"],ingest=lambda *a:pytest.fail("Oversized"))
     with pytest.raises(ValueError):bot.download({"file_id":"large","file_size":6*1024*1024})
     bot.http.close()
+
+
+def test_separate_crm_and_sheets_destinations(api,monkeypatch):
+    import hashlib, hmac
+    doc=storage.save('clean-two',sample('df-001'),'test')
+    monkeypatch.setenv('CRM_WEBHOOK_URL','https://crm.example.com/import')
+    monkeypatch.setenv('CRM_WEBHOOK_SECRET','crm-sign')
+    monkeypatch.setenv('CRM_AUTH_HEADER','X-API-Key')
+    monkeypatch.setenv('CRM_AUTH_VALUE','only-crm')
+    monkeypatch.setenv('SHEETS_WEBHOOK_URL','https://script.google.com/macros/s/id/exec')
+    monkeypatch.setenv('SHEETS_WEBHOOK_SECRET','only-sheets')
+    monkeypatch.setattr(webhook.socket,'getaddrinfo',lambda *a,**k:[(None,None,None,None,('93.184.216.34',443))])
+    calls=[]
+    def handler(req):
+        calls.append(req)
+        if req.url.host=='crm.example.com':
+            assert req.headers['X-API-Key']=='only-crm'
+            assert req.headers['X-DocFlow-Signature']=='sha256='+hmac.new(b'crm-sign',req.content,hashlib.sha256).hexdigest()
+            assert b'only-sheets' not in req.content and b'crm-sign' not in req.content
+        else:
+            assert json.loads(req.content)['webhook_secret']=='only-sheets'
+            assert 'X-API-Key' not in req.headers
+        return httpx.Response(200,json={'ok':True})
+    for dest in ['crm','sheets']:
+        assert webhook.deliver(doc,'live',client=httpx.Client(transport=httpx.MockTransport(handler)),destination=dest)['sent']
+    assert [req.url.host for req in calls]==['crm.example.com','script.google.com']
+    assert api.get('/api/integrations/status',headers=H).json()['destinations']=={'default':False,'sheets':False,'crm':False}
+    assert api.get('/api/integrations/status?mode=live',headers=H).json()['destinations']['crm']
+
+
+def test_crm_api_scoped_read(api,monkeypatch):
+    monkeypatch.setenv('CRM_READ_TOKEN','crm-only')
+    storage.save('crm-record',sample('df-001'),'test')
+    assert api.get('/api/integration/documents').status_code==401
+    assert api.get('/api/integration/documents',headers={'X-CRM-Token':'test-token'}).status_code==401
+    result=api.get('/api/integration/documents',headers={'X-CRM-Token':'crm-only'}).json()
+    assert [d['id'] for d in result['documents']]==['crm-record']
+    assert api.get('/api/integration/documents/df-001',headers={'X-CRM-Token':'crm-only'}).status_code==404
+    assert api.get('/api/documents?mode=live',headers={'X-App-Token':'crm-only'}).status_code==401
+
+
+def test_telegram_webhook_auth_and_dedup(api,monkeypatch):
+    from backend import telegram_bot
+    monkeypatch.setenv('TELEGRAM_BOT_TOKEN','test-bot')
+    monkeypatch.setenv('TELEGRAM_WEBHOOK_SECRET','telegram-secret')
+    monkeypatch.setenv('TELEGRAM_ALLOWED_CHAT_IDS','123')
+    seen=[]
+    monkeypatch.setattr(telegram_bot.Bot,'handle',lambda self, u:seen.append(u['update_id']))
+    path='/api/telegram/webhook'; headers={'X-Telegram-Bot-Api-Secret-Token':'telegram-secret'}
+    body=update(text='Тест')
+    assert api.post(path,json=body).status_code==401
+    assert api.post(path,json=body,headers=headers).json()=={'ok':True}
+    assert api.post(path,json=body,headers=headers).json()['duplicate'] is True
+    assert seen==[1]
+    other=update(text='Тест');other['message']['chat']['id']=456
+    assert api.post(path,json=other,headers=headers).status_code==200
+    assert seen==[1]
